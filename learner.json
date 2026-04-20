@@ -1,0 +1,37 @@
+{
+  "name": "Narin",
+  "language_prompt": "Write all content in Thai. Retain English technical terms (e.g. 'tokenization', 'attention', 'fine-tuning') in their original form, immediately followed by a Thai gloss in parentheses. Use everyday Thai vocabulary — avoid overly formal academic register.",
+  "background": "Food science degree, 4 years working at a wheat flour mill in Thailand managing production QC and supplier contracts",
+  "domain": "milling",
+  "course_topic": "AI foundations",
+  "vfs_domain_assets": ["milling_sensor_logs", "supplier_contracts", "qc_reports"],
+  "domain_agents": [
+    {
+      "id": "sensor_agent",
+      "description": "Retrieves and analyses milling sensor data (temperature, moisture, particle size) from the virtual flour mill",
+      "tools": ["list_files", "read_file"],
+      "params": [
+        { "name": "metric", "description": "Sensor metric to retrieve, e.g. 'temperature', 'moisture'" },
+        { "name": "time_range", "description": "Date range, e.g. '2024-01-01 to 2024-01-07'" }
+      ]
+    },
+    {
+      "id": "contract_agent",
+      "description": "Drafts or reviews supplier contracts for wheat procurement",
+      "tools": ["read_file"],
+      "params": [
+        { "name": "supplier_name", "description": "Name of the wheat supplier" },
+        { "name": "contract_type", "description": "Type of contract: 'new', 'renewal', or 'amendment'" }
+      ]
+    },
+    {
+      "id": "qc_agent",
+      "description": "Analyses QC reports and flags batches outside specification",
+      "tools": ["list_files", "read_file"],
+      "params": [
+        { "name": "batch_id", "description": "Batch identifier, e.g. 'B-2024-0312'" },
+        { "name": "spec", "description": "Which specification to check: 'moisture', 'protein', 'ash'" }
+      ]
+    }
+  ]
+}

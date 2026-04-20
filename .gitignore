@@ -1,0 +1,33 @@
+# Dependencies
+node_modules/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+
+# Secrets
+.env
+
+# Generated research database (chromadb, large binary)
+.research_db/
+
+# Generated outputs (PDFs, Markdown, manifests)
+output*/
+
+# Logs
+curriculum_agent/logs/llm_calls.txt
+curriculum_agent/logs/curriculum_plan.json
+
+# Playwright temp files
+*.tmp.html
+
+# Playground runtime state
+playground/memory.json
+
+# OS
+.DS_Store
+Thumbs.db
