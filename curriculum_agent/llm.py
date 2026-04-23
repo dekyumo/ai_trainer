@@ -10,12 +10,11 @@ Every call is appended to logs/llm_calls.txt with ==== separators.
 
 from __future__ import annotations
 
-import json
+import base64
 import os
-import re
 from datetime import datetime
 from pathlib import Path
-from typing import Any, Type, TypeVar
+from typing import Any, Type, TypeVar, overload
 
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
@@ -45,28 +44,19 @@ def _api_key() -> str:
     return key
 
 
-def _make_llm(
-    temperature: float,
-    max_tokens: int,
-    json_mode: bool = False,
-) -> ChatGoogleGenerativeAI:
-    kwargs: dict[str, Any] = {}
-    if json_mode:
-        kwargs["response_mime_type"] = "application/json"
+def _make_llm(temperature: float, max_tokens: int) -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
         model=_model_name(),
         google_api_key=_api_key(),
         temperature=temperature,
         max_output_tokens=max_tokens,
-        **kwargs,
     )
 
 
 def _to_langchain(messages: list[dict[str, str]]) -> list[BaseMessage]:
     result: list[BaseMessage] = []
     for m in messages:
-        role = m["role"]
-        content = m["content"]
+        role, content = m["role"], m["content"]
         if role == "system":
             result.append(SystemMessage(content=content))
         elif role == "user":
@@ -74,6 +64,22 @@ def _to_langchain(messages: list[dict[str, str]]) -> list[BaseMessage]:
         elif role == "assistant":
             result.append(AIMessage(content=content))
     return result
+
+
+def _inject_image(
+    messages: list[dict[str, str]],
+    image_bytes: bytes,
+    mime_type: str,
+) -> list[BaseMessage]:
+    """Convert messages and embed image_bytes into the last user message."""
+    lc = _to_langchain(messages[:-1])
+    last = messages[-1]
+    b64 = base64.b64encode(image_bytes).decode()
+    lc.append(HumanMessage(content=[
+        {"type": "text", "text": last["content"]},
+        {"type": "image_url", "image_url": {"url": f"data:{mime_type};base64,{b64}"}},
+    ]))
+    return lc
 
 
 def _log(messages: list[dict], response: str, label: str) -> None:
@@ -90,55 +96,76 @@ def _log(messages: list[dict], response: str, label: str) -> None:
         f.write("\n".join(lines) + "\n")
 
 
-def _strip_fences(text: str) -> str:
-    """Remove markdown code fences that Gemini sometimes wraps around JSON."""
-    text = text.strip()
-    m = re.match(r"^```(?:json)?\s*([\s\S]*?)```$", text, re.DOTALL)
-    return m.group(1).strip() if m else text
+def _label(schema: Any, tools: Any, image_bytes: Any) -> str:
+    parts = ["chat"]
+    if image_bytes is not None:
+        parts.append("vision")
+    if tools:
+        parts.append("tools")
+    if schema is not None:
+        parts.append("schema")
+    return "+".join(parts)
 
 
 # ---------------------------------------------------------------------------
-# Public API (mirrors the previous openai-based interface)
+# Public API
 # ---------------------------------------------------------------------------
+
+# if called with pydantic structured output of type T, returns type T
+@overload
+async def chat(messages: list[dict[str, str]], *, schema: Type[T], tools: list | None = ...,
+    image_bytes: bytes | None = ...,  mime_type: str = ..., temperature: float = ...,
+    max_tokens: int = ...) -> T: ...
+
+# else returns a string
+@overload
+async def chat(
+    messages: list[dict[str, str]], *, schema: None = None, tools: list | None = ...,
+    image_bytes: bytes | None = ..., mime_type: str = ...,
+    temperature: float = ..., max_tokens: int = ...) -> str: ...
+
 
 async def chat(
     messages: list[dict[str, str]],
     *,
+    schema: Type[T] | None = None,
+    tools: list | None = None,
+    image_bytes: bytes | None = None,
+    mime_type: str = "image/jpeg",
     temperature: float = 0.3,
     max_tokens: int = 4096,
-) -> str:
-    """Plain text completion."""
+) -> str | T:
+    """
+    Call the LLM
+
+    Parameters
+    ----------
+    messages    List of dicts with content and roles (system / user / assistant).
+    schema      Pydantic model → structured output.  Mutually exclusive with tools.
+    tools       Langchain tool list → bind_tools (for tool-calling flows).
+    image_bytes Embed image into the last user message (vision).
+    mime_type   MIME type of image_bytes (default: image/jpeg).
+    temperature Sampling temperature.
+    max_tokens  Maximum output tokens.
+    """
+    label = _label(schema, tools, image_bytes)
     llm = _make_llm(temperature, max_tokens)
-    result = await llm.ainvoke(_to_langchain(messages))
+
+    if tools:
+        llm = llm.bind_tools(tools)
+
+    lc_messages = (
+        _inject_image(messages, image_bytes, mime_type)
+        if image_bytes is not None
+        else _to_langchain(messages)
+    )
+
+    if schema is not None:
+        result = await llm.with_structured_output(schema).ainvoke(lc_messages)
+        _log(messages, result.model_dump_json(indent=2), label)
+        return result  # type: ignore[return-value]
+
+    result = await llm.ainvoke(lc_messages)
     response = str(result.content)
-    _log(messages, response, "chat")
+    _log(messages, response, label)
     return response
-
-
-async def chat_json(
-    messages: list[dict[str, str]],
-    *,
-    temperature: float = 0.2,
-    max_tokens: int = 8192,
-) -> Any:
-    """Completion that returns parsed JSON."""
-    llm = _make_llm(temperature, max_tokens, json_mode=True)
-    result = await llm.ainvoke(_to_langchain(messages))
-    response = _strip_fences(str(result.content))
-    _log(messages, response, "chat_json")
-    return json.loads(response)
-
-
-async def chat_structured(
-    messages: list[dict[str, str]],
-    schema: Type[T],
-    *,
-    temperature: float = 0.2,
-    max_tokens: int = 8192,
-) -> T:
-    """Completion parsed and validated into a Pydantic model."""
-    llm = _make_llm(temperature, max_tokens)
-    structured = llm.with_structured_output(schema)
-    result = await structured.ainvoke(_to_langchain(messages))
-    _log(messages, result.model_dump_json(indent=2), "chat_structured")
-    return result  # type: ignore[return-value]

@@ -12,11 +12,20 @@ venv/
 # Secrets
 .env
 
-# Generated research database (chromadb, large binary)
+# Per-learner chromadb resource store
+.resource_db/
+
+# Legacy research store (replaced)
 .research_db/
+
+# Downloaded + gated image cache
+.image_cache/
 
 # Generated outputs (PDFs, Markdown, manifests)
 output*/
+
+# Per-learner workspace (JSON artefact store)
+curriculum_agent/workspaces/
 
 # Logs
 curriculum_agent/logs/llm_calls.txt

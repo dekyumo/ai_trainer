@@ -5,11 +5,14 @@ Fetches page text for the top results and returns structured snippets.
 
 from __future__ import annotations
 
-import httpx
-from duckduckgo_search import DDGS
-from duckduckgo_search.exceptions import RatelimitException
+import contextlib
+import io
 import time
+
+import httpx
 from bs4 import BeautifulSoup
+from ddgs import DDGS
+from ddgs.exceptions import RatelimitException
 
 
 _MAX_RESULTS = 8
@@ -36,20 +39,22 @@ def web_search(query: str, max_results: int = _MAX_RESULTS) -> list[dict]:
     Search the web for query and return a list of dicts with:
         url, title, snippet, content (page text, truncated)
     """
-    
-    with DDGS() as ddgs:
+    results: list[dict] = []
+    with contextlib.redirect_stdout(io.StringIO()):
         try:
-            results = []
-            for r in ddgs.text(query, max_results=max_results):
-                content = _fetch_text(r["href"])
-                results.append(
-                    {
-                        "url": r["href"],
-                        "title": r["title"],
-                        "snippet": r.get("body", ""),
-                        "content": content,
-                    }
-                )
-        except RatelimitException as r:
+            with DDGS() as ddgs:
+                for r in ddgs.text(query, max_results=max_results):
+                    content = _fetch_text(r["href"])
+                    results.append(
+                        {
+                            "url": r["href"],
+                            "title": r["title"],
+                            "snippet": r.get("body", ""),
+                            "content": content,
+                        }
+                    )
+        except RatelimitException:
             time.sleep(20)
+        except Exception:
+            pass
     return results

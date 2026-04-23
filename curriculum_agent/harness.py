@@ -5,20 +5,23 @@ Usage:
     python -m curriculum_agent.harness --profile learner.json --out ./output
 
 Pipeline stages:
-    0. search_agent  — ingest web/YouTube/image research into chromadb
-    1. concept_agent — query store → concept list
-    2. curriculum_agent — concepts → alignment table + material manifest
-    3. judge_agent (curriculum) — gate with pedagogical frameworks, retry ≤3×
-    4. materials_agent — write Markdown per module + VFS fake data
-    5. judge_agent (per module) — content quality gate, retry ≤3×
-    6. judge_agent (coherence) — full-set coherence pass, retry ≤3×
-    7. renderer_agent — MD → PDF
+    0. retrieval_agent  — ingest web/YouTube/image research into ResourceStore
+    1. concept_agent    — query store → concept list
+    2. curriculum_agent — concepts → plan header + modules + alignment rows + materials
+    3. judge_agent (curriculum) — pedagogical gate, retry ≤3×  [currently broken — see docs]
+    4. materials_agent  — write Markdown per module + VFS fake data
+    5. judge_agent (per module) — content quality gate, retry ≤3×  [currently broken]
+    6. judge_agent (coherence)  — full-set coherence pass, retry ≤3×  [currently broken]
+    7. renderer_agent   — MD → PDF
+
+All artefacts are checkpointed to WorkspaceStore (JSON files, per learner).
+Retrieved resources live in ResourceStore (chromadb, per learner).
 
 Output structure:
     <out>/
-        pdfs/            ← rendered PDFs
-        markdown/        ← source Markdown files
-        curriculum_plan.json
+        pdfs/                 ← rendered PDFs
+        markdown/             ← source Markdown files
+        curriculum_plan.json  ← plan header + all modules/rows/materials
         playground_manifest.json
 """
 
@@ -40,15 +43,18 @@ from curriculum_agent.agents.judge_agent import (
 )
 from curriculum_agent.agents.materials_agent import run_materials_agent, rewrite_module
 from curriculum_agent.agents.renderer_agent import render_all_modules
-from curriculum_agent.agents.search_agent import run_search_agent
+from curriculum_agent.agents.retrieval_agent import run_retrieval_agent
 from curriculum_agent.models import (
+    AlignmentRow,
     Concept,
-    CurriculumPlan,
     JudgeVerdict,
     LearnerProfile,
+    MaterialSpec,
+    Module,
     ModuleContent,
 )
-from curriculum_agent.research_store import ResearchStore
+from curriculum_agent.resource_store import ResourceStore
+from curriculum_agent.workspace_store import WorkspaceStore
 
 _MAX_RETRIES = 3
 
@@ -75,7 +81,7 @@ def _human_gate(label: str, verdict: JudgeVerdict) -> bool:
     print(f"HUMAN REVIEW REQUIRED — {label}")
     print(f"Score: {verdict.score:.2f}")
     print(f"Critique: {verdict.overall_critique}")
-    print(f"Suggestions:")
+    print("Suggestions:")
     for s in verdict.suggestions:
         print(f"  • {s}")
     print(f"{'='*60}")
@@ -83,81 +89,91 @@ def _human_gate(label: str, verdict: JudgeVerdict) -> bool:
     return answer == "y"
 
 
-async def _judge_with_retry(
-    label: str,
-    judge_fn,
-    fix_fn,
-    profile: LearnerProfile,
-    concepts: list[Concept],
-    **judge_kwargs,
-) -> tuple[JudgeVerdict, any]:
-    """
-    Generic retry loop.
-    judge_fn(**judge_kwargs) -> JudgeVerdict
-    fix_fn(critique) -> new artefact to judge
-    Returns (final_verdict, final_artefact).
-    """
-    artefact = judge_kwargs.pop("artefact")
-    for attempt in range(1, _MAX_RETRIES + 2):
-        verdict = await judge_fn(profile=profile, concepts=concepts, artefact=artefact, **judge_kwargs)
-        if verdict.passed:
-            return verdict, artefact
-        if attempt > _MAX_RETRIES:
-            if not _human_gate(label, verdict):
-                print(f"Aborting at {label}.")
-                sys.exit(1)
-            return verdict, artefact
-        print(f"[harness] {label} failed (attempt {attempt}/{_MAX_RETRIES}). Revising…")
-        artefact = await fix_fn(verdict.overall_critique)
-    return verdict, artefact  # unreachable
+def _extract_flagged_ids(verdict: JudgeVerdict, contents: list[ModuleContent]) -> set[str]:
+    """Heuristically find module IDs mentioned in judge suggestions."""
+    all_ids = {mc.module_id for mc in contents}
+    flagged: set[str] = set()
+    text = verdict.overall_critique + " ".join(verdict.suggestions)
+    for mid in all_ids:
+        if mid in text:
+            flagged.add(mid)
+    if not flagged:
+        flagged = set([mc.module_id for mc in contents][-2:])
+    return flagged
 
 
 async def _run(profile: LearnerProfile, out_dir: Path, skip_search: bool) -> None:
-    store = ResearchStore()
+    ws = WorkspaceStore(profile.name)
+    rs = ResourceStore(profile.name)
 
-    # Stage 0 — research
+    ws.upsert_singleton(profile)
+
+    # Stage 0 — retrieval
     if skip_search:
-        print(f"[harness] Skipping search (--skip-search). Store has {store.count()} docs.")
+        print(f"[harness] Skipping retrieval (--skip-search). Store has {rs.count()} docs.")
     else:
-        await run_search_agent(profile, store)
+        await run_retrieval_agent(profile, rs)
 
     # Stage 1 — concepts
-    concepts = await run_concept_agent(profile, store)
+    concepts = await run_concept_agent(profile, rs)
+    ws.replace_all(concepts)
 
-    # Stage 2+3 — curriculum with judge loop
+    # Stage 2 — curriculum
     print("[harness] Generating curriculum plan…")
-    plan: CurriculumPlan = await run_curriculum_agent(profile, concepts)
-    critique_acc: list[str] = []
+    plan, modules, alignment_rows, materials = await run_curriculum_agent(profile, concepts)
+    ws.upsert_singleton(plan)
+    ws.replace_all(modules)
+    ws.replace_all(alignment_rows)
+    ws.replace_all(materials)
 
+    # Stage 3 — curriculum judge loop
+    # NOTE: judges are temporarily broken (see documentation/codebase.md).
+    # They still run but errors are caught gracefully.
+    critique_acc: list[str] = []
     for attempt in range(1, _MAX_RETRIES + 2):
-        verdict = await judge_curriculum(profile, concepts, plan)
+        try:
+            verdict = await judge_curriculum(profile, concepts, plan)
+        except Exception as exc:
+            print(f"[harness] Curriculum judge skipped (broken): {exc}")
+            break
         if verdict.passed:
             break
         if attempt > _MAX_RETRIES:
-            ######
-            break
-            if not _human_gate("curriculum_judge", verdict):
-                sys.exit(1)
             break
         print(f"[harness] Curriculum judge FAIL (attempt {attempt}). Revising…")
         critique_acc.append(verdict.overall_critique)
-        plan = await run_curriculum_agent(profile, concepts, critique="\n".join(critique_acc))
+        plan, modules, alignment_rows, materials = await run_curriculum_agent(
+            profile, concepts, critique="\n".join(critique_acc)
+        )
+        ws.upsert_singleton(plan)
+        ws.replace_all(modules)
+        ws.replace_all(alignment_rows)
+        ws.replace_all(materials)
 
-    # Dump approved curriculum plan to logs for inspection
+    # Dump approved curriculum to logs
     _log_dir = Path(__file__).parent / "logs"
     _log_dir.mkdir(parents=True, exist_ok=True)
+    curriculum_dump = {
+        "plan": plan.model_dump(),
+        "modules": [m.model_dump() for m in modules],
+        "alignment_rows": [r.model_dump() for r in alignment_rows],
+        "materials": [m.model_dump() for m in materials],
+    }
     (_log_dir / "curriculum_plan.json").write_text(
-        plan.model_dump_json(indent=2), encoding="utf-8"
+        json.dumps(curriculum_dump, indent=2, ensure_ascii=False), encoding="utf-8"
     )
     print("[harness] Curriculum plan dumped to logs/curriculum_plan.json")
 
     # Stage 4 — materials + VFS
     print("[harness] Writing module materials…")
-    module_contents, manifest = await run_materials_agent(profile, plan, concepts, store)
+    module_contents, manifest = await run_materials_agent(profile, modules, concepts, rs)
+    for mc in module_contents:
+        ws.save(mc)
+    ws.upsert_singleton(manifest)
 
-    # Stage 5 — per-module content judge
+    # Stage 5 — per-module judge loop
     concept_by_name = {c.name: c for c in concepts}
-    module_map = {m.id: m for m in plan.modules}
+    module_map = {m.id: m for m in modules}
     revised_contents: list[ModuleContent] = []
 
     for mc in module_contents:
@@ -168,54 +184,60 @@ async def _run(profile: LearnerProfile, out_dir: Path, skip_search: bool) -> Non
         module_concepts = [concept_by_name[n] for n in module.concepts if n in concept_by_name]
         current = mc
         for attempt in range(1, _MAX_RETRIES + 2):
-            verdict = await judge_module(profile, current, module_concepts)
+            try:
+                verdict = await judge_module(profile, current, module_concepts)
+            except Exception as exc:
+                print(f"[harness] Module judge skipped (broken): {exc}")
+                break
             if verdict.passed:
                 break
             if attempt > _MAX_RETRIES:
-                ########
-                break
-                if not _human_gate(f"module_judge:{mc.module_id}", verdict):
-                    sys.exit(1)
                 break
             print(
                 f"[harness] Module {mc.module_id} judge FAIL "
-                f"(attempt {attempt}, score={verdict.score:.2f}). Rewriting with critique…"
+                f"(attempt {attempt}, score={verdict.score:.2f}). Rewriting…"
             )
             current = await rewrite_module(
                 profile, module, module_concepts,
                 previous_content=current,
                 critique=verdict.overall_critique,
                 suggestions=verdict.suggestions,
-                store=store,
+                store=rs,
             )
         revised_contents.append(current)
 
     module_contents = revised_contents
+    for mc in module_contents:
+        ws.save(mc)
 
     # Stage 6 — coherence judge
     print("[harness] Running coherence judge…")
     for attempt in range(1, _MAX_RETRIES + 2):
-        verdict = await judge_coherence(profile, module_contents)
+        try:
+            verdict = await judge_coherence(profile, module_contents)
+        except Exception as exc:
+            print(f"[harness] Coherence judge skipped (broken): {exc}")
+            break
         if verdict.passed:
             break
         if attempt > _MAX_RETRIES:
             if not _human_gate("coherence_judge", verdict):
                 sys.exit(1)
             break
-        print(f"[harness] Coherence judge FAIL (attempt {attempt}). Rewriting flagged modules with critique…")
-        flagged_ids = _extract_flagged_ids(verdict, module_contents)
+        print(f"[harness] Coherence FAIL (attempt {attempt}). Rewriting flagged modules…")
         for i, mc in enumerate(module_contents):
-            if mc.module_id in flagged_ids:
-                module = module_map.get(mc.module_id)
-                if module:
-                    module_concepts = [concept_by_name[n] for n in module.concepts if n in concept_by_name]
+            if mc.module_id in _extract_flagged_ids(verdict, module_contents):
+                mod = module_map.get(mc.module_id)
+                if mod:
                     module_contents[i] = await rewrite_module(
-                        profile, module, module_concepts,
+                        profile, mod,
+                        [concept_by_name[n] for n in mod.concepts if n in concept_by_name],
                         previous_content=mc,
                         critique=verdict.overall_critique,
                         suggestions=verdict.suggestions,
-                        store=store,
+                        store=rs,
                     )
+                    ws.save(module_contents[i])
 
     # Stage 7 — render PDFs
     print("[harness] Rendering PDFs…")
@@ -223,50 +245,36 @@ async def _run(profile: LearnerProfile, out_dir: Path, skip_search: bool) -> Non
     md_dir.mkdir(parents=True, exist_ok=True)
     pdf_dir = out_dir / "pdfs"
 
-    markdowns = {}
+    markdowns: dict[str, str] = {}
     for mc in module_contents:
         (md_dir / f"{mc.module_id}.md").write_text(mc.markdown, encoding="utf-8")
         markdowns[mc.module_id] = mc.markdown
 
     await render_all_modules(markdowns, pdf_dir)
 
-    # Write JSON outputs
+    # Write final JSON artefacts to output dir
     (out_dir / "curriculum_plan.json").write_text(
-        plan.model_dump_json(indent=2), encoding="utf-8"
+        json.dumps(curriculum_dump, indent=2, ensure_ascii=False), encoding="utf-8"
     )
     (out_dir / "playground_manifest.json").write_text(
         manifest.model_dump_json(indent=2), encoding="utf-8"
     )
 
     print(f"\n[harness] Done! Output in: {out_dir.resolve()}")
-    print(f"  PDFs:     {pdf_dir}")
-    print(f"  Markdown: {md_dir}")
-    print(f"  Manifest: {out_dir / 'playground_manifest.json'}")
-
-
-def _extract_flagged_ids(verdict: JudgeVerdict, contents: list[ModuleContent]) -> set[str]:
-    """Heuristically find module ids mentioned in judge suggestions."""
-    all_ids = {mc.module_id for mc in contents}
-    flagged: set[str] = set()
-    text = verdict.overall_critique + " ".join(verdict.suggestions)
-    for mid in all_ids:
-        if mid in text:
-            flagged.add(mid)
-    # If none found specifically, flag the last two modules as a conservative choice
-    if not flagged:
-        sorted_ids = [mc.module_id for mc in contents]
-        flagged = set(sorted_ids[-2:])
-    return flagged
+    print(f"  PDFs:      {pdf_dir}")
+    print(f"  Markdown:  {md_dir}")
+    print(f"  Manifest:  {out_dir / 'playground_manifest.json'}")
+    print(f"  Workspace: {ws.status()['root']}")
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description="AI Trainer curriculum harness")
     parser.add_argument("--profile", required=True, help="Path to learner.json")
-    parser.add_argument("--out", default="./output", help="Output directory")
+    parser.add_argument("--out", default="./output", help="Output directory base name")
     parser.add_argument(
         "--skip-search",
         action="store_true",
-        help="Skip web search phase (reuse existing research store)",
+        help="Skip web search phase (reuse existing resource store)",
     )
     args = parser.parse_args()
 

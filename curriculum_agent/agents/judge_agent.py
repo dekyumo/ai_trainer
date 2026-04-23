@@ -18,7 +18,7 @@ import json
 
 from pydantic import BaseModel
 
-from curriculum_agent.llm import chat_structured
+from curriculum_agent.llm import chat
 from curriculum_agent.models import (
     Concept,
     CurriculumPlan,
@@ -123,7 +123,7 @@ async def judge_curriculum(
 
     concept_names = [c.name for c in concepts]
 
-    resp = await chat_structured(
+    resp = await chat(
         [
             {"role": "system", "content": _SYSTEM},
             {
@@ -138,7 +138,7 @@ async def judge_curriculum(
                 ),
             },
         ],
-        _JudgeResponse,
+        schema=_JudgeResponse,
         temperature=0.1,
         max_tokens=4000,
     )
@@ -155,7 +155,7 @@ async def judge_module(
     """Evaluate a single module's Markdown content."""
     concept_names = [c.name for c in concepts]
 
-    resp = await chat_structured(
+    resp = await chat(
         [
             {"role": "system", "content": _SYSTEM},
             {
@@ -171,7 +171,7 @@ async def judge_module(
                 ),
             },
         ],
-        _JudgeResponse,
+        schema=_JudgeResponse,
         temperature=0.1,
         max_tokens=3000,
     )
@@ -189,7 +189,7 @@ async def judge_coherence(
         f"Module {mc.module_id}:\n{mc.markdown[:1200]}" for mc in all_contents
     )
 
-    resp = await chat_structured(
+    resp = await chat(
         [
             {"role": "system", "content": _SYSTEM},
             {
@@ -205,7 +205,7 @@ async def judge_coherence(
                 ),
             },
         ],
-        _JudgeResponse,
+        schema=_JudgeResponse,
         temperature=0.1,
         max_tokens=3000,
     )

@@ -3,7 +3,7 @@ Shared Pydantic models for the AI Trainer curriculum harness.
 """
 
 from __future__ import annotations
-from typing import Literal, Optional
+from typing import Literal
 from pydantic import BaseModel, Field
 
 
@@ -57,11 +57,12 @@ BloomLevel = Literal["remember", "understand", "apply", "analyse", "evaluate", "
 
 class Concept(BaseModel):
     name: str
-    description: str
+    description: str                          # technical definition of the concept
+    domain_examples: list[str] = Field(default_factory=list) # concrete illustrations in the learner's own domain
+    domain_exercises: list[str] = Field(default_factory=list) # hands-on tasks grounded in the domain
     tags: list[str] = Field(default_factory=list)
     references: list[Resource] = Field(default_factory=list)
     prerequisite_concepts: list[str] = Field(default_factory=list)
-    bloom_level: BloomLevel = "understand"
 
 
 # ---------------------------------------------------------------------------
@@ -73,7 +74,6 @@ class AlignmentRow(BaseModel):
     means: list[str]    # ordered sequence of learning activities for this concept (e.g. video → reading → playground exercise)
     learner_action: str
     outcome: str
-    process: str        # learner-centric free-text: how the learner experiences and integrates this concept
 
 
 MaterialSpecType = Literal["pdf", "fake_doc", "tool_spec", "agent_spec"]
@@ -90,16 +90,24 @@ class Module(BaseModel):
     id: str
     title: str
     description: str
-    concepts: list[str]   # concept names
+    concepts: list[str]       # concept names
     sequence: int
+    bloom_level: BloomLevel   # culminating cognitive demand for this module
+    # Modules must form an ascending arc across the course:
+    # early modules → remember/understand; mid → apply/analyse; late → evaluate/create
 
 
 class CurriculumPlan(BaseModel):
+    """
+    Curriculum header — title and description only.
+
+    Modules, alignment rows, and materials are stored as individually
+    addressable documents in the WorkspaceStore. To read the full curriculum
+    use list_modules(), list_alignment_rows(), and list_materials() from
+    workspace_tools, or access them directly via WorkspaceStore.
+    """
     title: str
     description: str
-    modules: list[Module]
-    alignment_table: list[AlignmentRow]
-    required_materials: list[MaterialSpec]
 
 
 # ---------------------------------------------------------------------------
@@ -148,7 +156,7 @@ class PlaygroundManifest(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Structured-output response wrappers (used with chat_structured)
+# Structured-output response wrappers (used with chat(schema=...))
 # ---------------------------------------------------------------------------
 
 class ConceptListResponse(BaseModel):
@@ -157,3 +165,30 @@ class ConceptListResponse(BaseModel):
 
 class VFSFilesResponse(BaseModel):
     files: list[VFSFile]
+
+
+# ---------------------------------------------------------------------------
+# Retrieval agent models
+# ---------------------------------------------------------------------------
+
+class ResourceAnalysis(BaseModel):
+    """LLM analysis of a page or video — gate + progressive disclosure."""
+    passed: bool
+    gate_reason: str        # one sentence: why accepted or rejected
+    one_liner: str          # one sentence describing the resource
+    summary_200: str        # ~200 word summary for the materials agent
+
+
+RetrievedResourceType = Literal["page", "image", "video"]
+
+
+class RetrievedResource(BaseModel):
+    url: str
+    type: RetrievedResourceType
+    title: str
+    one_liner: str
+    summary_200: str
+    full_text: str              # full page text / transcript / image caption
+    passed: bool = True
+    gate_reason: str = ""
+    # concept_tags removed — semantic search handles concept matching
