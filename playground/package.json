@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "tsx watch src/server.ts",
-    "build": "tsc -p tsconfig.json",
+    "build": "tsc -p tsconfig.json && node -e \"require('fs').cpSync('src/client', 'dist/client', {recursive:true})\"",
     "start": "node dist/server.js"
   },
   "dependencies": {
@@ -17,8 +17,8 @@
     "zod": "^3.23.8"
   },
   "devDependencies": {
-    "@types/node": "^20.14.0",
+    "@types/node": "^20.19.39",
     "tsx": "^4.15.7",
-    "typescript": "^5.5.2"
+    "typescript": "^5.9.3"
   }
 }

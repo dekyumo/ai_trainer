@@ -15,6 +15,7 @@ import type { AgentTool } from "@mariozechner/pi-agent-core";
 import { existsSync, readFileSync } from "fs";
 import { join, dirname } from "path";
 import { fileURLToPath } from "url";
+import { GENERATED_VFS } from "../generated/vfs.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MANIFEST_PATH = join(__dirname, "../../../output/playground_manifest.json");
@@ -143,7 +144,7 @@ Signed off by: QC Supervisor Anchalee T.`,
 // Load VFS from manifest if available
 // ---------------------------------------------------------------------------
 
-function loadVFS(): Record<string, string> {
+function loadManifestVFS(): Record<string, string> {
   if (existsSync(MANIFEST_PATH)) {
     try {
       const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf-8"));
@@ -151,15 +152,23 @@ function loadVFS(): Record<string, string> {
       for (const file of manifest.vfs_files ?? []) {
         vfs[file.path] = file.content;
       }
-      if (Object.keys(vfs).length > 0) return vfs;
+      return vfs;
     } catch {
-      // fall through to default
+      // fall through
     }
   }
-  return DEFAULT_VFS;
+  return {};
 }
 
-const VFS = loadVFS();
+// Priority: generated content > legacy manifest > built-in demo data
+const manifestVFS = loadManifestVFS();
+const hasGenerated = Object.keys(GENERATED_VFS).length > 0;
+const hasManifest = Object.keys(manifestVFS).length > 0;
+const VFS: Record<string, string> = hasGenerated
+  ? GENERATED_VFS
+  : hasManifest
+    ? manifestVFS
+    : DEFAULT_VFS;
 
 // ---------------------------------------------------------------------------
 // Directory listing helper

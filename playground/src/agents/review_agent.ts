@@ -9,8 +9,9 @@ import { Agent } from "@mariozechner/pi-agent-core";
 import { getModel, streamSimple } from "@mariozechner/pi-ai";
 import { vfsTools } from "../tools/vfs.js";
 import { memoryTools } from "../tools/memory.js";
+import { trimContext } from "./shared.js";
 
-const SYSTEM_PROMPT = `You are a Plan/Build/Review agent. You solve tasks methodically:
+export const REVIEW_SYSTEM_PROMPT = `You are a Plan/Build/Review agent. You solve tasks methodically:
 
 1. PLAN — Write a numbered plan before doing anything else.
 2. BUILD — Execute each step of your plan, using tools where appropriate.
@@ -20,15 +21,16 @@ const SYSTEM_PROMPT = `You are a Plan/Build/Review agent. You solve tasks method
 Always end with a clearly formatted final answer or artefact.
 You have access to the virtual filesystem (list_files, read_file) and memory tools.`;
 
-export function createReviewAgent(apiKey: string, modelId = "gpt-4o"): Agent {
-  const model = getModel("openai", modelId as any);
+export function createReviewAgent(apiKey: string, modelId = "gemini-2.5-flash-lite"): Agent {
+  const model = getModel("google", modelId as any);
   return new Agent({
     initialState: {
-      systemPrompt: SYSTEM_PROMPT,
+      systemPrompt: REVIEW_SYSTEM_PROMPT,
       model,
       tools: [...vfsTools, ...memoryTools],
     },
     streamFn: (m, ctx, opts) => streamSimple(m, ctx, { ...opts, apiKey }),
+    transformContext: trimContext(),
     convertToLlm: (msgs) =>
       msgs.filter(
         (m): m is any =>

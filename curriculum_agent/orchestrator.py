@@ -20,32 +20,36 @@ import argparse
 import asyncio
 import json
 import os
+import re
 import sys
 from pathlib import Path
-from typing import Any
+from typing import Any  # noqa: F401 — retained for _IMPL_DISPATCH type hint
 
 from dotenv import load_dotenv
 from langchain_core.messages import AIMessage, HumanMessage, SystemMessage, ToolMessage
 from langchain_core.tools import StructuredTool, tool
-from langchain_google_genai import ChatGoogleGenerativeAI
 
+from curriculum_agent.llm import chat_agentic, make_log_prefix
 from curriculum_agent.agents.concept_agent import run_concept_agent
 from curriculum_agent.agents.curriculum_agent import run_curriculum_agent
-from curriculum_agent.agents.judge_agent import judge_coherence, judge_module
-from curriculum_agent.agents.materials_agent import run_materials_agent, rewrite_module
+from curriculum_agent.agents.materials_agent import run_materials_agent
+from curriculum_agent.agents.playground_agent import run_playground_agent
 from curriculum_agent.agents.renderer_agent import render_all_modules
 from curriculum_agent.agents.retrieval_agent import run_retrieval_agent
-from curriculum_agent.harness import _resolve_out_dir
+from curriculum_agent.agents.rewrite_agent import rewrite_module
 from curriculum_agent.models import (
+    AlignmentRow,
     Concept,
     CurriculumPlan,
     LearnerProfile,
     Module,
     ModuleContent,
 )
+from curriculum_agent.prompts import registry as prompt_registry
 from curriculum_agent.resource_store import ResourceStore
 from curriculum_agent.workspace_store import WorkspaceStore
 import curriculum_agent.workspace_tools as wt
+from traces import EvalCase, ProdTrace, save_trace
 
 load_dotenv()
 
@@ -57,6 +61,7 @@ _profile: LearnerProfile | None = None
 _ws: WorkspaceStore | None = None
 _rs: ResourceStore | None = None
 _out_base: Path = Path("./output")
+_out_dir: Path | None = None   # resolved once per session, shared by all output tools
 
 
 def _ctx() -> tuple[LearnerProfile, WorkspaceStore, ResourceStore]:
@@ -64,16 +69,32 @@ def _ctx() -> tuple[LearnerProfile, WorkspaceStore, ResourceStore]:
     return _profile, _ws, _rs
 
 
-# ---------------------------------------------------------------------------
-# LLM factory
-# ---------------------------------------------------------------------------
+def _learner_slug() -> str:
+    assert _profile is not None
+    return re.sub(r"[^\w]", "_", _profile.name).strip("_").lower()
 
-def _make_llm() -> ChatGoogleGenerativeAI:
-    return ChatGoogleGenerativeAI(
-        model=os.environ.get("GEMINI_MODEL", "gemini-2.0-flash"),
-        google_api_key=os.environ.get("GOOGLE_API_KEY"),
-        temperature=0.2,
-    )
+
+def _get_out_dir() -> Path:
+    """Return (and cache) the session output directory, creating it on first call."""
+    global _out_dir
+    if _out_dir is None:
+        assert _profile is not None
+        _out_dir = _resolve_out_dir(_out_base, _profile.name)
+        _out_dir.mkdir(parents=True, exist_ok=True)
+    return _out_dir
+
+
+def _resolve_out_dir(base: Path, learner_name: str) -> Path:
+    """Return <base>_<learner>_<NNN>, auto-incrementing N to avoid collisions."""
+    safe_name = re.sub(r"[^\w]", "_", learner_name).strip("_")
+    parent = base.parent
+    prefix = f"{base.name}_{safe_name}_"
+    existing = [
+        int(d.name[len(prefix):])
+        for d in parent.iterdir()
+        if parent.exists() and d.is_dir() and d.name.startswith(prefix) and d.name[len(prefix):].isdigit()
+    ]
+    return parent / f"{prefix}{max(existing, default=0) + 1:03d}"
 
 
 # ---------------------------------------------------------------------------
@@ -89,7 +110,6 @@ Available tools handle all heavy lifting. Each returns a concise summary so the
 conversation context stays clean.
 
 Guidelines:
-- State what you are about to do in one sentence before calling a tool.
 - Summarise the tool result in one or two sentences after.
 - If a prerequisite stage is missing (e.g. no concepts yet), run it first.
 - Ask clarifying questions when a request is ambiguous.
@@ -100,10 +120,10 @@ Guidelines:
 _SKILL_FULL_RUN = """\
 Plan and execute a complete curriculum generation run. Follow these steps in order:
 
-1. Choose 3–5 specific search query sets based on the learner's topic and domain.
-   Call launch_retrieval_agent once per set of related queries.
+1. Call launch_concept_agent to generate the concept list from the learner profile.
 
-2. Call launch_concept_agent to extract the concept list from gathered research.
+2. Call launch_retrieval_agent to search for learning resources and domain documents
+   tailored to those concepts (in the learner's native language). This MUST be in the learner's native language.
 
 3. Call launch_curriculum_agent to generate the curriculum structure.
    Review what was generated before continuing.
@@ -113,6 +133,9 @@ Plan and execute a complete curriculum generation run. Follow these steps in ord
 5. Call criticise_and_rewrite_all to run quality checks and improve weak modules.
 
 6. Call render_pdfs to produce the final PDF outputs.
+
+7. Call make_playground to generate the deployable learner playground (can run
+   in parallel with step 6 since both depend only on module content).
 
 Think step by step. After each tool call, briefly note what was produced.
 """
@@ -130,10 +153,54 @@ Return a concise, well-formatted plain-text answer — no raw JSON blobs.
 # Orchestrator tool implementations (async, not decorated)
 # ---------------------------------------------------------------------------
 
-async def _impl_launch_retrieval(search_terms: list[str]) -> str:
+async def _impl_launch_concept(log_prefix: str = "") -> str:
     profile, ws, rs = _ctx()
-    resources = await run_retrieval_agent(profile, rs, custom_queries=search_terms)
+    concepts = await run_concept_agent(profile, log_prefix=log_prefix)
+    ws.replace_all(concepts)
+
+    slug = _learner_slug()
+    save_trace(ProdTrace(
+        case=EvalCase(
+            id=f"{slug}_concept",
+            description=f"{profile.name} — concept list",
+            input={"profile": profile.model_dump()},
+            metadata={"provenance": "curriculum_agent.agents.concept_agent.run_concept_agent"},
+        ),
+        output={"concepts": [c.model_dump() for c in concepts], "concept_count": len(concepts)},
+        registry_hash=prompt_registry.registry_hash(),
+    ))
+
+    names = ", ".join(c.name for c in concepts)
+    return f"Identified {len(concepts)} concepts: {names}"
+
+
+async def _impl_launch_retrieval(log_prefix: str = "") -> str:
+    profile, ws, rs = _ctx()
+    concepts = [c for _, c in ws.list_all(Concept)]
+    if not concepts:
+        return "No concepts in workspace. Run launch_concept_agent first."
+    resources = await run_retrieval_agent(profile, concepts, rs, log_prefix=log_prefix)
     passed = [r for r in resources if r.passed]
+
+    slug = _learner_slug()
+    save_trace(ProdTrace(
+        case=EvalCase(
+            id=f"{slug}_retrieval",
+            description=f"{profile.name} — retrieval",
+            input={
+                "profile": profile.model_dump(),
+                "concepts": [c.model_dump() for c in concepts],
+            },
+            metadata={"provenance": "curriculum_agent.agents.retrieval_agent.run_retrieval_agent"},
+        ),
+        output={
+            "resources": [r.model_dump() for r in resources],
+            "total_fetched": len(resources),
+            "total_passed": len(passed),
+        },
+        registry_hash=prompt_registry.registry_hash(),
+    ))
+
     lines = [f"  [{r.type}] {r.one_liner or r.title}" for r in passed[:20]]
     return (
         f"Retrieved and gated {len(passed)}/{len(resources)} resources:\n"
@@ -141,121 +208,168 @@ async def _impl_launch_retrieval(search_terms: list[str]) -> str:
     )
 
 
-async def _impl_launch_concept() -> str:
-    profile, ws, rs = _ctx()
-    concepts = await run_concept_agent(profile, rs)
-    ws.replace_all(concepts)
-    names = ", ".join(c.name for c in concepts)
-    return f"Identified {len(concepts)} concepts: {names}"
-
-
-async def _impl_launch_curriculum(critique: str = "") -> str:
+async def _impl_launch_curriculum(critique: str = "", log_prefix: str = "") -> str:
     profile, ws, rs = _ctx()
     concepts = [c for _, c in ws.list_all(Concept)]
     if not concepts:
         return "No concepts in workspace. Run launch_concept_agent first."
-    plan, modules, rows, materials = await run_curriculum_agent(
-        profile, concepts, critique=critique or None
+    plan, modules, rows = await run_curriculum_agent(
+        profile, concepts, critique=critique or None, log_prefix=log_prefix
     )
     ws.upsert_singleton(plan)
     ws.replace_all(modules)
     ws.replace_all(rows)
-    ws.replace_all(materials)
     module_lines = "\n".join(
-        f"  {m.id}: {m.title}" for m in sorted(modules, key=lambda m: m.sequence)
+        f"  {m.id}: [{m.concept}] {m.title}"
+        for m in sorted(modules, key=lambda m: m.sequence)
     )
     return (
         f"Plan: '{plan.title}'\n{plan.description}\n\n"
         f"Modules ({len(modules)}):\n{module_lines}\n"
-        f"Alignment rows: {len(rows)} | Materials: {len(materials)}"
+        f"Alignment rows: {len(rows)}"
     )
 
 
-async def _impl_launch_writer(module_ids: list[str] | None = None) -> str:
+async def _impl_launch_writer(module_ids: list[str] | None = None, log_prefix: str = "") -> str:
     profile, ws, rs = _ctx()
     all_modules = [m for _, m in ws.list_all(Module)]
     concepts = [c for _, c in ws.list_all(Concept)]
+    alignment_rows = [r for _, r in ws.list_all(AlignmentRow)]
     if not all_modules:
         return "No modules in workspace. Run launch_curriculum_agent first."
     targets = [m for m in all_modules if m.id in module_ids] if module_ids else all_modules
-    contents, manifest = await run_materials_agent(profile, targets, concepts, rs)
+    contents, manifest, candidates_by_module = await run_materials_agent(
+        profile, targets, concepts, rs, alignment_rows, log_prefix=log_prefix
+    )
     for mc in contents:
         ws.save(mc)
     ws.upsert_singleton(manifest)
-    lines = [f"  {mc.module_id}: {len(mc.markdown):,} chars" for mc in contents]
+
+    slug = _learner_slug()
+    concept_by_name = {c.name: c for c in concepts}
+    module_map = {m.id: m for m in targets}
+    reg_hash = prompt_registry.registry_hash()
+    for mc in contents:
+        mod = module_map.get(mc.module_id)
+        concept = concept_by_name.get(mod.concept) if mod else None
+        if mod is None:
+            print(f"  [trace] skipped {mc.module_id}: module not found in targets")
+            continue
+        if concept is None:
+            print(f"  [trace] skipped {mc.module_id}: concept '{mod.concept}' not in concept_by_name — keys: {list(concept_by_name)[:5]}")
+            continue
+        candidates = candidates_by_module.get(mc.module_id, [])
+        save_trace(ProdTrace(
+            case=EvalCase(
+                id=f"{slug}_{mc.module_id}",
+                description=f"{profile.name} — {mc.module_id} ({concept.name})",
+                input={
+                    "profile": profile.model_dump(),
+                    "module": mod.model_dump(),
+                    "concept": concept.model_dump(),
+                    "alignment_rows": [r.model_dump() for r in alignment_rows],
+                    "resource_candidates": [r.model_dump() for r in candidates],
+                },
+                metadata={"provenance": "curriculum_agent.agents.materials_agent.write_module_content"},
+            ),
+            output={
+                "module_id": mc.module_id,
+                "markdown": mc.markdown,
+                "resource_urls": mc.resource_urls,
+                "vfs_files": [f.model_dump() for f in mc.vfs_files],
+            },
+            registry_hash=reg_hash,
+        ))
+
+    lines = [
+        f"  {mc.module_id}: {len(mc.markdown):,} chars, {len(mc.vfs_files)} VFS files"
+        for mc in contents
+    ]
     return f"Wrote {len(contents)} modules:\n" + "\n".join(lines)
 
 
-async def _impl_criticise_all() -> str:
+def _update_module_trace(slug: str, revised: ModuleContent, reg_hash: str) -> None:
+    """Overwrite the output.markdown in an existing module trace after a rewrite."""
+    from traces import load_trace
+    try:
+        trace = load_trace(f"{slug}_{revised.module_id}")
+        updated = trace.model_copy(update={
+            "output": {**trace.output, "markdown": revised.markdown},
+            "registry_hash": reg_hash,
+        })
+        save_trace(updated)
+    except FileNotFoundError:
+        pass  # no prior trace to update (e.g. first run or trace was cleared)
+
+
+async def _impl_criticise_all(log_prefix: str = "") -> str:
     profile, ws, rs = _ctx()
+    slug = _learner_slug()
     concept_by_name = {c.name: c for _, c in ws.list_all(Concept)}
     module_map = {id_: m for id_, m in ws.list_all(Module)}
     contents = [mc for _, mc in ws.list_all(ModuleContent)]
     if not contents:
         return "No module content in workspace. Run launch_writer_agent first."
 
+    alignment_rows = [r for _, r in ws.list_all(AlignmentRow)]
     results: list[str] = []
     for mc in contents:
         mod = module_map.get(mc.module_id)
-        mod_concepts = [concept_by_name[n] for n in (mod.concepts if mod else []) if n in concept_by_name]
+        mod_concept = concept_by_name.get(mod.concept) if mod else None
+        if mod is None or mod_concept is None:
+            results.append(f"  {mc.module_id}: skipped (concept not found)")
+            continue
         try:
-            verdict = await judge_module(profile, mc, mod_concepts)
-            if verdict.passed:
-                results.append(f"  {mc.module_id}: passed (score {verdict.score:.2f})")
-            else:
-                revised = await rewrite_module(
-                    profile, mod, mod_concepts, mc,
-                    verdict.overall_critique, verdict.suggestions, rs,
-                )
-                ws.save(revised)
-                results.append(f"  {mc.module_id}: rewritten (was {verdict.score:.2f})")
+            revised = await rewrite_module(
+                profile, mod, mod_concept, mc,
+                alignment_rows=alignment_rows,
+                log_prefix=log_prefix,
+            )
+            ws.save(revised)
+            _update_module_trace(slug, revised, prompt_registry.registry_hash())
+            results.append(
+                f"  {mc.module_id}: rewritten "
+                f"({len(mc.markdown):,} → {len(revised.markdown):,} chars)"
+            )
         except Exception as exc:
-            results.append(f"  {mc.module_id}: judge unavailable — {exc}")
-
-    try:
-        all_contents = [mc for _, mc in ws.list_all(ModuleContent)]
-        cv = await judge_coherence(profile, all_contents)
-        results.append(
-            f"Coherence: {'passed' if cv.passed else 'failed — ' + cv.overall_critique[:120]}"
-        )
-    except Exception as exc:
-        results.append(f"Coherence judge unavailable: {exc}")
+            results.append(f"  {mc.module_id}: rewrite failed — {exc}")
 
     return "\n".join(results)
 
 
-async def _impl_criticise(module_id: str) -> str:
+async def _impl_criticise(module_id: str, log_prefix: str = "") -> str:
     profile, ws, rs = _ctx()
     mc = ws.get(ModuleContent, module_id)
     if mc is None:
         return f"No content found for {module_id}."
     mod = ws.get(Module, module_id)
     concept_by_name = {c.name: c for _, c in ws.list_all(Concept)}
-    mod_concepts = [concept_by_name[n] for n in (mod.concepts if mod else []) if n in concept_by_name]
+    alignment_rows = [r for _, r in ws.list_all(AlignmentRow)]
+    mod_concept = concept_by_name.get(mod.concept) if mod else None
+    if mod is None or mod_concept is None:
+        return f"{module_id}: concept not found in workspace."
     try:
-        verdict = await judge_module(profile, mc, mod_concepts)
-        if verdict.passed:
-            return f"{module_id}: passed (score {verdict.score:.2f}) — no rewrite needed."
         revised = await rewrite_module(
-            profile, mod, mod_concepts, mc,
-            verdict.overall_critique, verdict.suggestions, rs,
+            profile, mod, mod_concept, mc,
+            alignment_rows=alignment_rows,
+            log_prefix=log_prefix,
         )
         ws.save(revised)
+        _update_module_trace(_learner_slug(), revised, prompt_registry.registry_hash())
         return (
             f"{module_id}: rewritten.\n"
-            f"Critique: {verdict.overall_critique[:200]}\n"
-            f"New length: {len(revised.markdown):,} chars"
+            f"Length: {len(mc.markdown):,} → {len(revised.markdown):,} chars"
         )
     except Exception as exc:
-        return f"{module_id}: judge unavailable — {exc}"
+        return f"{module_id}: rewrite failed — {exc}"
 
 
-async def _impl_render() -> str:
+async def _impl_render(log_prefix: str = "") -> str:  # noqa: ARG001
     profile, ws, rs = _ctx()
     contents = ws.list_all(ModuleContent)
     if not contents:
         return "No module content to render. Run launch_writer_agent first."
-    out_dir = _resolve_out_dir(_out_base, profile.name)
+    out_dir = _get_out_dir()
     md_dir = out_dir / "markdown"
     md_dir.mkdir(parents=True, exist_ok=True)
     markdowns = {}
@@ -266,15 +380,40 @@ async def _impl_render() -> str:
     return f"Rendered {len(markdowns)} PDFs → {out_dir.resolve()}"
 
 
-async def _impl_data_agent(query: str) -> str:
+async def _impl_make_playground(log_prefix: str = "") -> str:
+    profile, ws, rs = _ctx()
+    out_dir = _get_out_dir()
+    result = await run_playground_agent(profile, ws, out_dir, log_prefix=log_prefix)
+    lines = [
+        f"Playground generated → {result['playground_dir']}",
+        f"  Tools: {result['tool_specs']}",
+        f"  Unassigned VFS files: {result['unassigned_files']}",
+    ]
+    if result["warnings"]:
+        lines.append(f"  Warnings ({len(result['warnings'])}):")
+        lines.extend(f"    · {w}" for w in result["warnings"])
+    if result["tsc_ok"] is True:
+        lines.append("  TypeScript: OK")
+    elif result["tsc_ok"] is False:
+        lines.append(f"  TypeScript errors:\n    {result['tsc_output'][:300]}")
+    else:
+        lines.append("  TypeScript: skipped (npm install first)")
+    return "\n".join(lines)
+
+
+async def _impl_data_agent(query: str, log_prefix: str = "") -> str:
     """Separate mini-LLM session with all workspace CRUD tools."""
-    llm = _make_llm().bind_tools(_DATA_TOOLS)
+    _prefix = f"{log_prefix}-data_agent" if log_prefix else "data_agent"
     history: list = [
         SystemMessage(content=_DATA_AGENT_SYSTEM),
         HumanMessage(content=query),
     ]
     for _ in range(12):
-        response = await llm.ainvoke(history)
+        response = await chat_agentic(
+            history,
+            tools=_DATA_TOOLS,
+            log_prefix=_prefix,
+        )
         history.append(response)
         if not response.tool_calls:
             return response.content or "(empty response)"
@@ -297,24 +436,27 @@ async def _impl_data_agent(query: str) -> str:
 # ---------------------------------------------------------------------------
 
 @tool
-async def launch_retrieval_agent(search_terms: list[str]) -> str:
+async def launch_concept_agent() -> str:
     """
-    Search the web, YouTube, and image sources for educational resources.
-    Each term in search_terms becomes a separate Tavily query.
-    Returns a summary of resources that passed the quality gate.
-    Run this before launch_concept_agent to populate the research base.
+    Generate the learning concept list from the learner profile.
+    No prior retrieval needed — concepts are derived from the course topic and
+    learner background. Run this FIRST, before launch_retrieval_agent.
+    Saves concepts to the workspace.
     """
-    return await _impl_launch_retrieval(search_terms)
+    return await _impl_launch_concept()
 
 
 @tool
-async def launch_concept_agent() -> str:
+async def launch_retrieval_agent() -> str:
     """
-    Extract learning concepts from the gathered research resources.
-    Queries the resource store semantically and returns Bloom-tagged concepts.
-    Run after launch_retrieval_agent. Saves concepts to the workspace.
+    Search for learning resources tailored to the concept list.
+    Runs two passes per concept in the learner's native language:
+      A) Tutorial/explanation pages (Tavily) + lecture videos (YouTube)
+      B) Authentic domain documents (Tavily) for VFS/exercise grounding
+    Requires concepts in the workspace — run launch_concept_agent first.
+    Returns a summary of resources that passed the quality gate.
     """
-    return await _impl_launch_concept()
+    return await _impl_launch_retrieval()
 
 
 @tool
@@ -362,11 +504,24 @@ async def criticise_and_rewrite(module_id: str) -> str:
 @tool
 async def render_pdfs() -> str:
     """
-    Render all written modules to PDF using Playwright + paged.js.
-    Creates a new auto-numbered output directory (e.g. output_Narin_001/).
+    Render all modules written in markdown to PDF.
+    Creates a new auto-numbered output directory.
     Returns the output path. Requires written module content in the workspace.
     """
     return await _impl_render()
+
+
+@tool
+async def make_playground() -> str:
+    """
+    Generate a deployable learner playground in the output directory.
+    Reads the PlaygroundManifest from the workspace, clusters VFS files to domain
+    agents, generates TypeScript tool files and agent definitions, and copies the
+    shared playground template into output_<learner>_<NNN>/playground/.
+    Run this after launch_writer_agent (which produces the PlaygroundManifest).
+    Returns the playground path, tool count, and any validation warnings.
+    """
+    return await _impl_make_playground()
 
 
 @tool
@@ -384,25 +539,27 @@ async def data_agent(query: str) -> str:
 
 
 _ORCHESTRATOR_TOOLS = [
-    launch_retrieval_agent,
     launch_concept_agent,
+    launch_retrieval_agent,
     launch_curriculum_agent,
     launch_writer_agent,
     criticise_and_rewrite_all,
     criticise_and_rewrite,
     render_pdfs,
+    make_playground,
     data_agent,
 ]
 
 # Manual dispatch: tool name → async implementation
 _IMPL_DISPATCH: dict[str, Any] = {
-    "launch_retrieval_agent": _impl_launch_retrieval,
     "launch_concept_agent": _impl_launch_concept,
+    "launch_retrieval_agent": _impl_launch_retrieval,
     "launch_curriculum_agent": _impl_launch_curriculum,
     "launch_writer_agent": _impl_launch_writer,
     "criticise_and_rewrite_all": _impl_criticise_all,
     "criticise_and_rewrite": _impl_criticise,
     "render_pdfs": _impl_render,
+    "make_playground": _impl_make_playground,
     "data_agent": _impl_data_agent,
 }
 
@@ -419,7 +576,6 @@ _DATA_TOOL_FNS = [
     wt.list_concepts,       wt.get_concept,       wt.upsert_concept,       wt.patch_concept,       wt.delete_concept,
     wt.list_modules,        wt.get_module,         wt.upsert_module,        wt.patch_module,        wt.delete_module,
     wt.list_alignment_rows, wt.get_alignment_row,  wt.upsert_alignment_row, wt.patch_alignment_row, wt.delete_alignment_row,
-    wt.list_materials,      wt.get_material,       wt.upsert_material,      wt.delete_material,
     wt.list_module_contents, wt.get_module_content, wt.update_module_content, wt.delete_module_content,
     wt.list_resources,      wt.get_resource,       wt.search_resources,    wt.delete_resource,
 ]
@@ -480,13 +636,14 @@ Slash commands:
   /help       — show this message
 
 Orchestrator tools (called automatically):
-  launch_retrieval_agent(search_terms)  — web + YouTube + image search
-  launch_concept_agent()                — concept extraction from research
+  launch_concept_agent()                — concept list from learner profile
+  launch_retrieval_agent()              — concept-driven web + YouTube search
   launch_curriculum_agent(critique?)    — curriculum structure + alignment table
   launch_writer_agent(module_ids?)      — write module Markdown content
   criticise_and_rewrite_all()           — quality check + rewrite all modules
   criticise_and_rewrite(module_id)      — quality check + rewrite one module
   render_pdfs()                         — generate PDF outputs
+  make_playground()                     — generate deployable learner playground
   data_agent(query)                     — read / modify workspace data
 """)
 
@@ -511,14 +668,19 @@ def _handle_slash(raw: str) -> str | None:
 # Main loop
 # ---------------------------------------------------------------------------
 
-async def _agent_loop(llm: Any, history: list) -> None:
+async def _agent_loop(history: list, log_prefix: str) -> None:
     """
     Agentic tool loop: call the LLM, execute any tool calls, feed results back,
     repeat until the LLM returns a plain text response with no tool calls.
     """
+    _orch_prefix = f"{log_prefix}-orchestrator" if log_prefix else "orchestrator"
     empty_streak = 0  # consecutive empty non-tool responses
     for _step in range(30):  # hard cap — prevents runaway loops
-        response = await llm.ainvoke(history)
+        response = await chat_agentic(
+            history,
+            tools=_ORCHESTRATOR_TOOLS,
+            log_prefix=_orch_prefix,
+        )
         history.append(response)
 
         has_tools = bool(response.tool_calls)
@@ -543,7 +705,7 @@ async def _agent_loop(llm: Any, history: list) -> None:
 
         for tc in response.tool_calls:
             args_preview = json.dumps(tc["args"], ensure_ascii=False)
-            args_preview = args_preview[:80] + ("…" if len(args_preview) > 80 else "")
+            args_preview = args_preview[:180] + ("…" if len(args_preview) > 80 else "")
             print(f"  ⟳  {tc['name']}({args_preview})")
 
             impl = _IMPL_DISPATCH.get(tc["name"])
@@ -552,7 +714,7 @@ async def _agent_loop(llm: Any, history: list) -> None:
                 print(f"  ✗  {result}")
             else:
                 try:
-                    result = await impl(**tc["args"])
+                    result = await impl(**tc["args"], log_prefix=log_prefix)
                     indented = "\n".join(f"     {line}" for line in str(result).splitlines())
                     print(f"  ✓\n{indented}")
                 except Exception as exc:
@@ -565,14 +727,14 @@ async def _agent_loop(llm: Any, history: list) -> None:
 
 
 async def _run(profile: LearnerProfile, out_dir_base: Path) -> None:
-    global _profile, _ws, _rs, _out_base
+    global _profile, _ws, _rs, _out_base, _out_dir
     _profile = profile
     _ws = WorkspaceStore(profile.name)
     _rs = ResourceStore(profile.name)
     _out_base = out_dir_base
+    _out_dir = None  # reset so a new directory is allocated for this session
     wt.init_tools(profile.name)
 
-    llm = _make_llm().bind_tools(_ORCHESTRATOR_TOOLS)
     history: list = [SystemMessage(content=_SYSTEM)]
 
     # Greet with current workspace status so the LLM knows what already exists
@@ -587,10 +749,16 @@ async def _run(profile: LearnerProfile, out_dir_base: Path) -> None:
             )
         )
     )
-    greeting = await llm.ainvoke(history)
+    greeting = await chat_agentic(
+        history,
+        tools=_ORCHESTRATOR_TOOLS,
+        log_prefix=f"{make_log_prefix(0)}-orchestrator",
+    )
     history.append(greeting)
     print(f"\n{greeting.content}\n")
     print("Type /help for commands. Ctrl+C to exit.\n")
+
+    user_input_number = 0
 
     while True:
         try:
@@ -608,11 +776,12 @@ async def _run(profile: LearnerProfile, out_dir_base: Path) -> None:
         else:
             msg = raw
 
+        user_input_number += 1
         history.append(HumanMessage(content=msg))
 
         # keep calling until no more tool calls
         try:
-            await _agent_loop(llm, history)
+            await _agent_loop(history, make_log_prefix(user_input_number))
         except Exception as exc:
             print(f"\n[orchestrator error] {exc}\n")
 

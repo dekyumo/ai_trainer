@@ -1,9 +1,12 @@
 {
-  "name": "Narin",
-  "language_prompt": "Write all content in Thai. Retain English technical terms (e.g. 'tokenization', 'attention', 'fine-tuning') in their original form, immediately followed by a Thai gloss in parentheses. Use everyday Thai vocabulary — avoid overly formal academic register.",
-  "background": "Food science degree, 4 years working at a wheat flour mill in Thailand managing production QC and supplier contracts",
-  "domain": "milling",
-  "course_topic": "AI foundations",
+  "name": "Miss K",
+  "native_language_code": "th",
+  "search_qualifier": "AI เชิงปฏิบัติ",
+  "domain_qualifier": "อุตสาหกรรมอาหาร การโม่แป้ง",
+  "language_prompt": "Write all content in Thai, her native language. Retain English technical terms (e.g. 'tokenization', 'attention', 'fine-tuning') in their original form, immediately followed by a Thai gloss in parentheses. Use everyday Thai vocabulary — avoid overly formal academic register.",
+  "background": "Food science degree, with a business minor, 4 years working at a wheat flour mill in Thailand",
+  "domain": "Give all relevant examples and exercises in the domain: food science, Thai food industry and regulations, business angle, examples related to flour milling",
+  "course_topic": "AI for professional use (tokens, prompts, transformers, context engineering, tool use, RAG, chunking, context window, CoT, meta prompting, hallucinations, temperature, long running agents, agent memory, plan-implement-verify",
   "vfs_domain_assets": ["milling_sensor_logs", "supplier_contracts", "qc_reports"],
   "domain_agents": [
     {

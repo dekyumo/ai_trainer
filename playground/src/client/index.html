@@ -80,7 +80,9 @@
       color: var(--text-dim);
       padding: 4px 0;
     }
+    .agent-item { display: flex; align-items: stretch; gap: 4px; }
     .agent-btn {
+      flex: 1;
       background: transparent;
       border: 1px solid var(--border);
       border-radius: var(--radius);
@@ -98,6 +100,47 @@
     .agent-btn.active { background: var(--accent-dim); border-color: var(--accent); }
     .agent-btn .agent-name { font-weight: 600; }
     .agent-btn .agent-desc { font-size: 0.72rem; color: var(--text-dim); }
+    .agent-edit-btn {
+      background: transparent;
+      border: 1px solid transparent;
+      border-radius: var(--radius);
+      color: var(--text-dim);
+      cursor: pointer;
+      padding: 4px 7px;
+      font-size: 0.85rem;
+      opacity: 0;
+      transition: opacity 0.15s, color 0.15s, border-color 0.15s;
+      flex-shrink: 0;
+      align-self: center;
+    }
+    .agent-item:hover .agent-edit-btn { opacity: 1; }
+    .agent-edit-btn:hover { color: var(--accent); border-color: var(--accent-dim); }
+    .custom-badge { color: var(--accent); font-size: 0.6rem; vertical-align: middle; margin-left: 3px; }
+    .tools-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 3px;
+      max-height: 180px;
+      overflow-y: auto;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 8px;
+    }
+    .tool-checkbox {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      font-size: 0.76rem;
+      font-family: var(--mono);
+      color: var(--text);
+      cursor: pointer;
+      padding: 2px 4px;
+      border-radius: 4px;
+      user-select: none;
+    }
+    .tool-checkbox:hover { background: var(--surface); }
+    .tool-checkbox input[type="checkbox"] { cursor: pointer; accent-color: var(--accent); flex-shrink: 0; }
 
     .divider { height: 1px; background: var(--border); margin: 4px 0; }
 
@@ -311,6 +354,25 @@
     <div class="divider"></div>
 
     <div class="sidebar-section">
+      <div class="sidebar-label">API Key (BYOK)</div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <input
+          type="password"
+          id="api-key-input"
+          placeholder="AIzaSy… (session only, not stored)"
+          style="
+            background:var(--surface2);border:1px solid var(--border);border-radius:6px;
+            color:var(--text);padding:7px 10px;font-size:0.78rem;font-family:var(--mono);
+            outline:none;width:100%;
+          "
+        />
+        <div id="api-key-status" style="font-size:0.7rem;color:var(--text-dim);">No key set</div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="sidebar-section">
       <div class="sidebar-label">Memory</div>
       <div id="memory-list" class="memory-list"></div>
     </div>
@@ -339,10 +401,10 @@
   </div>
 </div>
 
-<!-- Agent builder modal -->
+<!-- Agent builder/editor modal -->
 <div class="modal-overlay" id="agent-modal">
   <div class="modal">
-    <h2>Define a Domain Agent</h2>
+    <h2 id="modal-title">New Agent</h2>
     <div>
       <label>Agent ID (no spaces)</label>
       <input type="text" id="modal-id" placeholder="e.g. my_custom_agent" />
@@ -356,8 +418,8 @@
       <textarea id="modal-prompt" placeholder="You are a specialist in...&#10;&#10;Your task context: metric={metric}"></textarea>
     </div>
     <div>
-      <label>Tools (comma-separated: list_files, read_file, save_memory, recall_memory)</label>
-      <input type="text" id="modal-tools" placeholder="list_files, read_file" />
+      <label>Tools</label>
+      <div id="modal-tools-grid" class="tools-grid"></div>
     </div>
     <div class="modal-actions">
       <button class="btn-secondary" id="modal-cancel">Cancel</button>
@@ -370,9 +432,48 @@
 // ── State ────────────────────────────────────────────────────────────────
 let activeAgentId = null;
 let streaming = false;
+let apiKey = "";
+let editingAgentId = null;      // null = new agent, string = editing existing
+const sessionIds = {};          // agentId → sessionId (UUID), reset on switch
+
+// ── localStorage helpers ──────────────────────────────────────────────────
+const STORAGE_KEY = "playground_custom_agents";
+
+function getStoredAgents() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) ?? "{}"); }
+  catch { return {}; }
+}
+
+function saveAgentToStorage(def) {
+  const stored = getStoredAgents();
+  stored[def.id] = def;
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(stored));
+}
+
+async function syncStorageToServer() {
+  for (const def of Object.values(getStoredAgents())) {
+    await fetch(`/api/agents/${def.id}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(def),
+    }).catch(() => {});
+  }
+}
+
+// ── API key ───────────────────────────────────────────────────────────────
+const apiKeyInput = document.getElementById("api-key-input");
+const apiKeyStatus = document.getElementById("api-key-status");
+
+apiKeyInput.addEventListener("input", () => {
+  apiKey = apiKeyInput.value.trim();
+  apiKeyStatus.textContent = apiKey ? `Key set (${apiKey.length} chars)` : "No key set";
+  apiKeyStatus.style.color = apiKey ? "var(--green)" : "var(--text-dim)";
+  if (activeAgentId) document.getElementById("send-btn").disabled = !apiKey;
+});
 
 // ── Init ─────────────────────────────────────────────────────────────────
 async function init() {
+  await syncStorageToServer();
   await loadAgents();
   await loadMemory();
 }
@@ -388,26 +489,46 @@ function renderAgentList(agents) {
   const list = document.getElementById("agent-list");
   list.innerHTML = "";
   for (const a of agents) {
+    const item = document.createElement("div");
+    item.className = "agent-item";
+
     const btn = document.createElement("button");
     btn.className = "agent-btn" + (a.id === activeAgentId ? " active" : "");
     btn.dataset.id = a.id;
+    const badge = a.isCustomized ? `<span class="custom-badge" title="Customised">✦</span>` : "";
     btn.innerHTML = `
-      <span class="agent-name">${a.id}</span>
+      <span class="agent-name">${a.id}${badge}</span>
       <span class="agent-desc">${a.description}</span>
     `;
     btn.addEventListener("click", () => selectAgent(a.id, a.description));
-    list.appendChild(btn);
+
+    const editBtn = document.createElement("button");
+    editBtn.className = "agent-edit-btn";
+    editBtn.title = "Edit agent";
+    editBtn.textContent = "✎";
+    editBtn.addEventListener("click", (e) => { e.stopPropagation(); openModal(a.id); });
+
+    item.appendChild(btn);
+    item.appendChild(editBtn);
+    list.appendChild(item);
   }
 }
 
 function selectAgent(id, description) {
+  // Reset conversation on switch
+  if (id !== activeAgentId) {
+    sessionIds[id] = crypto.randomUUID();
+  }
   activeAgentId = id;
   document.getElementById("active-agent-label").textContent = `Agent: ${id} — ${description}`;
-  document.getElementById("send-btn").disabled = false;
+  document.getElementById("send-btn").disabled = !apiKey;
   document.querySelectorAll(".agent-btn").forEach(btn => {
     btn.classList.toggle("active", btn.dataset.id === id);
   });
   document.getElementById("messages").innerHTML = "";
+  if (!apiKey) {
+    addMessage("assistant", "Enter your Google API key in the sidebar to begin.");
+  }
 }
 
 // ── Chat ─────────────────────────────────────────────────────────────────
@@ -458,6 +579,10 @@ function removeTyping() {
 
 async function sendMessage() {
   if (!activeAgentId || streaming) return;
+  if (!apiKey) {
+    addMessage("assistant", "Please enter your Google API key in the sidebar first.");
+    return;
+  }
   const input = document.getElementById("input");
   const text = input.value.trim();
   if (!text) return;
@@ -476,8 +601,12 @@ async function sendMessage() {
   try {
     const res = await fetch("/api/chat", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ agent_id: activeAgentId, message: text }),
+      headers: { "Content-Type": "application/json", "x-api-key": apiKey },
+      body: JSON.stringify({
+        agent_id: activeAgentId,
+        message: text,
+        session_id: sessionIds[activeAgentId],
+      }),
     });
 
     const reader = res.body.getReader();
@@ -498,8 +627,8 @@ async function sendMessage() {
         if (data.type === "delta") {
           removeTyping();
           fullText = data.text;
-          if (!assistantBubble) assistantBubble = addMessage("assistant", fullText).closest ? addMessage("assistant", "") : null;
-          if (assistantBubble) assistantBubble.textContent = fullText;
+          if (!assistantBubble) assistantBubble = addMessage("assistant", "");
+          assistantBubble.textContent = fullText;
         }
         if (data.type === "tool_start") {
           const chip = addToolChip(data.name, data.args, false);
@@ -507,7 +636,22 @@ async function sendMessage() {
         }
         if (data.type === "tool_end") {
           const chip = toolChips.get(data.name);
-          if (chip) { chip.className = "tool-call done"; chip.querySelector(".tool-icon").textContent = "✓"; }
+          if (chip) {
+            chip.className = "tool-call done";
+            chip.querySelector(".tool-icon").textContent = "✓tool";
+            const text = (data.result?.content ?? [])
+              .filter(c => c.type === "text" && c.text?.trim())
+              .map(c => c.text)
+              .join("\n");
+            if (text) {
+              chip.style.flexDirection = "column";
+              chip.style.alignItems = "flex-start";
+              const el = document.createElement("div");
+              el.style.cssText = "font-size:0.71rem;color:var(--text-dim);white-space:pre-wrap;word-break:break-all;border-top:1px solid var(--border);padding-top:4px;width:100%;max-height:160px;overflow-y:auto;margin-top:2px;";
+              el.textContent = text;
+              chip.appendChild(el);
+            }
+          }
         }
         if (data.type === "done") {
           removeTyping();
@@ -524,7 +668,7 @@ async function sendMessage() {
   }
 
   streaming = false;
-  document.getElementById("send-btn").disabled = !activeAgentId;
+  document.getElementById("send-btn").disabled = !(activeAgentId && apiKey);
   await loadMemory();
 }
 
@@ -557,10 +701,7 @@ async function loadMemory() {
 // ── Input behaviour ───────────────────────────────────────────────────────
 const inputEl = document.getElementById("input");
 inputEl.addEventListener("keydown", (e) => {
-  if (e.key === "Enter" && !e.shiftKey) {
-    e.preventDefault();
-    sendMessage();
-  }
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sendMessage(); }
 });
 inputEl.addEventListener("input", () => {
   inputEl.style.height = "auto";
@@ -568,26 +709,63 @@ inputEl.addEventListener("input", () => {
 });
 document.getElementById("send-btn").addEventListener("click", sendMessage);
 
-// ── Agent builder ─────────────────────────────────────────────────────────
-document.getElementById("build-agent-btn").addEventListener("click", () => {
+// ── Agent modal ───────────────────────────────────────────────────────────
+async function openModal(agentId = null) {
+  editingAgentId = agentId;
+  document.getElementById("modal-title").textContent = agentId ? `Edit: ${agentId}` : "New Agent";
+
+  const idInput = document.getElementById("modal-id");
+  idInput.disabled = !!agentId;
+
+  let def = null;
+  if (agentId) {
+    const r = await fetch(`/api/agents/${agentId}`);
+    if (r.ok) def = await r.json();
+  }
+
+  idInput.value = def?.id ?? "";
+  document.getElementById("modal-desc").value = def?.description ?? "";
+  document.getElementById("modal-prompt").value = def?.systemPrompt ?? "";
+
+  // Populate tool checkboxes
+  const activeTools = new Set(def?.tools ?? []);
+  const grid = document.getElementById("modal-tools-grid");
+  grid.innerHTML = "";
+  try {
+    const tr = await fetch("/api/tools");
+    const allTools = await tr.json();
+    for (const name of allTools) {
+      const lbl = document.createElement("label");
+      lbl.className = "tool-checkbox";
+      lbl.innerHTML = `<input type="checkbox" value="${name}"${activeTools.has(name) ? " checked" : ""}><span>${name}</span>`;
+      grid.appendChild(lbl);
+    }
+  } catch {
+    grid.textContent = "Could not load tools.";
+  }
+
   document.getElementById("agent-modal").classList.add("open");
-});
+}
+
+document.getElementById("build-agent-btn").addEventListener("click", () => openModal(null));
 document.getElementById("modal-cancel").addEventListener("click", () => {
   document.getElementById("agent-modal").classList.remove("open");
 });
 document.getElementById("modal-save").addEventListener("click", async () => {
-  const id = document.getElementById("modal-id").value.trim().replace(/\s+/g, "_");
+  const id = editingAgentId ?? document.getElementById("modal-id").value.trim().replace(/\s+/g, "_");
   const description = document.getElementById("modal-desc").value.trim();
   const systemPrompt = document.getElementById("modal-prompt").value.trim();
-  const toolsRaw = document.getElementById("modal-tools").value;
-  const tools = toolsRaw.split(",").map(t => t.trim()).filter(Boolean);
+  const tools = Array.from(document.querySelectorAll("#modal-tools-grid input:checked")).map(cb => cb.value);
 
   if (!id || !systemPrompt) return alert("ID and system prompt are required.");
+
+  const def = { id, description, systemPrompt, tools, params: [] };
+  saveAgentToStorage(def);
 
   const res = await fetch(`/api/agents/${id}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id, description, systemPrompt, tools, params: [] }),
+    body: JSON.stringify(def),
   });
   if (res.ok) {
     document.getElementById("agent-modal").classList.remove("open");

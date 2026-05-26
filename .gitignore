@@ -37,6 +37,16 @@ curriculum_agent/logs/curriculum_plan.json
 # Playground runtime state
 playground/memory.json
 
+# Eval cache and run results
+evals/cache/
+evals/runs/
+
+# Production traces (written by agents, read by evals + annotation site)
+traces/
+
+# Eval resource stores (per-case chromadb)
+curriculum_agent/workspaces/eval_*/
+
 # OS
 .DS_Store
 Thumbs.db

@@ -1,0 +1,102 @@
+{
+  "name": "learner_profiles_v1",
+  "description": "Seed eval dataset — hand-curated learner profiles with known concept requirements. Add a new case every time a real retrieval failure is observed.",
+  "cases": [
+    {
+      "id": "miss_k_rag",
+      "description": "Thai flour-mill professional, AI course, testing RAG retrieval",
+      "input": {
+        "profile": {
+          "name": "Miss K",
+          "language_prompt": "Write all content in Thai, her native language. Retain English technical terms in their original form, immediately followed by a Thai gloss in parentheses.",
+          "background": "Food science degree, with a business minor, 4 years working at a wheat flour mill in Thailand",
+          "domain": "food science, Thai food industry, flour milling",
+          "course_topic": "AI for professional use",
+          "vfs_domain_assets": ["milling_sensor_logs", "supplier_contracts", "qc_reports"],
+          "domain_agents": [
+            {
+              "id": "sensor_agent",
+              "description": "Retrieves milling sensor data",
+              "tools": ["list_files", "read_file"],
+              "params": [
+                { "name": "metric", "description": "Sensor metric to retrieve" },
+                { "name": "time_range", "description": "Date range" }
+              ]
+            }
+          ]
+        },
+        "concepts": [
+          {
+            "name": "Retrieval-Augmented Generation",
+            "description": "A technique that injects relevant retrieved documents into a prompt before generation, grounding model output in factual sources.",
+            "domain_examples": [
+              "injecting this morning's QC sensor readings into a prompt before asking the model to flag anomalies",
+              "pulling a specific supplier contract clause before asking the model to draft an amendment"
+            ],
+            "domain_exercises": [
+              "write a prompt that retrieves the last 7 days of moisture sensor data and asks the model to identify trends",
+              "compare model answers on a flour spec question with and without injected QC report context"
+            ],
+            "tags": ["RAG", "retrieval", "grounding"],
+            "prerequisite_concepts": [],
+            "references": []
+          }
+        ]
+      },
+      "metadata": {
+        "expected_concepts_covered": ["Retrieval-Augmented Generation"],
+        "expected_min_resources": 2,
+        "expected_resource_types": ["page", "video"],
+        "notes": "RAG is a well-documented concept — expect at least one good tutorial page and one video."
+      }
+    },
+    {
+      "id": "hr_specialist_prompting",
+      "description": "HR specialist at a multinational, learning prompt engineering",
+      "input": {
+        "profile": {
+          "name": "Sarah",
+          "language_prompt": "Write all content in Japanese, her native language. Retain English technical terms in their original form, immediately followed by a Japanese gloss in parentheses. Avoid overly formal academic register.",
+          "background": "HR manager with 8 years experience at a multinational corporation, no technical background",
+          "domain": "human resources, talent management, employment law, corporate training",
+          "course_topic": "Prompt engineering for HR professionals",
+          "vfs_domain_assets": ["employee_profiles", "job_descriptions", "performance_reviews"],
+          "domain_agents": [
+            {
+              "id": "hr_agent",
+              "description": "Answers HR policy and compliance questions",
+              "tools": ["list_files", "read_file"],
+              "params": [
+                { "name": "employee_id", "description": "Employee identifier" },
+                { "name": "policy_area", "description": "HR policy area to query" }
+              ]
+            }
+          ]
+        },
+        "concepts": [
+          {
+            "name": "Chain-of-Thought Prompting",
+            "description": "A prompting technique that asks the model to reason step-by-step before producing an answer, improving accuracy on complex tasks.",
+            "domain_examples": [
+              "asking the model to walk through each criterion in a job description before scoring a candidate",
+              "prompting the model to list pros and cons before recommending a performance improvement plan"
+            ],
+            "domain_exercises": [
+              "write a CoT prompt that evaluates a candidate against 5 job requirements one by one",
+              "compare standard vs CoT prompt outputs for a performance review summary task"
+            ],
+            "tags": ["CoT", "reasoning", "prompting"],
+            "prerequisite_concepts": [],
+            "references": []
+          }
+        ]
+      },
+      "metadata": {
+        "expected_concepts_covered": ["Chain-of-Thought Prompting"],
+        "expected_min_resources": 2,
+        "expected_resource_types": ["page"],
+        "notes": "CoT is a well-known technique — expect multiple tutorial pages and possibly videos."
+      }
+    }
+  ]
+}

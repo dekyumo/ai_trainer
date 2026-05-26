@@ -6,19 +6,30 @@ Environment variables (loaded from .env):
     GEMINI_MODEL     optional, default: gemini-2.0-flash
 
 Every call is appended to logs/llm_calls.txt with ==== separators.
+
+Log entry ID:  <log_prefix>-<llm_call_number>
+
+log_prefix is built by each layer and passed down:
+  orchestrator  →  make_log_prefix(user_input_number)          e.g. "a3f1c2e4-1"
+  agent         →  f"{log_prefix}-{agent_name}"                e.g. "a3f1c2e4-1-materials_agent"
+  chat()        →  f"{log_prefix}-{call_number}"               e.g. "a3f1c2e4-1-materials_agent-17"
+
+This scheme naturally extends when agents call other agents — each layer just appends its name.
 """
 
 from __future__ import annotations
 
 import base64
+import json
 import os
+import uuid
 from datetime import datetime
 from pathlib import Path
 from typing import Any, Type, TypeVar, overload
 
 from dotenv import load_dotenv
 from langchain_google_genai import ChatGoogleGenerativeAI
-from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage, ToolMessage
 from pydantic import BaseModel
 
 load_dotenv()
@@ -27,6 +38,15 @@ T = TypeVar("T", bound=BaseModel)
 
 _LOG_DIR = Path(__file__).parent / "logs"
 _DEFAULT_MODEL = "gemini-2.0-flash"
+
+# Process-level identifiers — fixed for the lifetime of this process
+_PROCESS_HASH: str = uuid.uuid4().hex[:8]
+_llm_call_counter: int = 0
+
+
+
+def make_log_prefix(user_input_number: int) -> str:
+    return f"{_PROCESS_HASH}-{user_input_number}"
 
 
 # ---------------------------------------------------------------------------
@@ -66,6 +86,25 @@ def _to_langchain(messages: list[dict[str, str]]) -> list[BaseMessage]:
     return result
 
 
+def _lc_to_dicts(messages: list[BaseMessage]) -> list[dict[str, str]]:
+    """Convert langchain messages to plain dicts for logging."""
+    result = []
+    for m in messages:
+        if isinstance(m, SystemMessage):
+            result.append({"role": "system", "content": str(m.content)})
+        elif isinstance(m, HumanMessage):
+            content = m.content if isinstance(m.content, str) else str(m.content)
+            result.append({"role": "user", "content": content})
+        elif isinstance(m, AIMessage):
+            parts = [str(m.content)] if m.content else []
+            if getattr(m, "tool_calls", None):
+                parts.append(f"[tool_calls: {json.dumps(m.tool_calls, default=str)}]")
+            result.append({"role": "assistant", "content": "\n".join(parts)})
+        elif isinstance(m, ToolMessage):
+            result.append({"role": "tool", "content": str(m.content)[:500]})
+    return result
+
+
 def _inject_image(
     messages: list[dict[str, str]],
     image_bytes: bytes,
@@ -82,10 +121,17 @@ def _inject_image(
     return lc
 
 
-def _log(messages: list[dict], response: str, label: str) -> None:
+def _log(
+    messages: list[dict],
+    response: str,
+    label: str,
+    log_prefix: str,
+    call_number: int,
+) -> None:
     _LOG_DIR.mkdir(parents=True, exist_ok=True)
     ts = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
-    lines = [f"==== {ts}  [{label}]  model={_model_name()} ===="]
+    call_id = f"{log_prefix}-{call_number}" if log_prefix else str(call_number)
+    lines = [f"==== {ts}  [{call_id}]  [{label}]  model={_model_name()} ===="]
     for m in messages:
         lines.append(f"--- {m['role'].upper()} ---")
         lines.append(m["content"])
@@ -111,18 +157,17 @@ def _label(schema: Any, tools: Any, image_bytes: Any) -> str:
 # Public API
 # ---------------------------------------------------------------------------
 
-# if called with pydantic structured output of type T, returns type T
 @overload
 async def chat(messages: list[dict[str, str]], *, schema: Type[T], tools: list | None = ...,
-    image_bytes: bytes | None = ...,  mime_type: str = ..., temperature: float = ...,
-    max_tokens: int = ...) -> T: ...
+    image_bytes: bytes | None = ..., mime_type: str = ..., temperature: float = ...,
+    max_tokens: int = ..., log_prefix: str = ...) -> T: ...
 
-# else returns a string
 @overload
 async def chat(
     messages: list[dict[str, str]], *, schema: None = None, tools: list | None = ...,
     image_bytes: bytes | None = ..., mime_type: str = ...,
-    temperature: float = ..., max_tokens: int = ...) -> str: ...
+    temperature: float = ..., max_tokens: int = ...,
+    log_prefix: str = ...) -> str: ...
 
 
 async def chat(
@@ -134,20 +179,28 @@ async def chat(
     mime_type: str = "image/jpeg",
     temperature: float = 0.3,
     max_tokens: int = 4096,
+    log_prefix: str = "",
 ) -> str | T:
     """
-    Call the LLM
+    Call the LLM.
 
     Parameters
     ----------
-    messages    List of dicts with content and roles (system / user / assistant).
-    schema      Pydantic model → structured output.  Mutually exclusive with tools.
-    tools       Langchain tool list → bind_tools (for tool-calling flows).
-    image_bytes Embed image into the last user message (vision).
-    mime_type   MIME type of image_bytes (default: image/jpeg).
-    temperature Sampling temperature.
-    max_tokens  Maximum output tokens.
+    messages      List of dicts with content and roles (system / user / assistant).
+    schema        Pydantic model → structured output.  Mutually exclusive with tools.
+    tools         Langchain tool list → bind_tools (for tool-calling flows).
+    image_bytes   Embed image into the last user message (vision).
+    mime_type     MIME type of image_bytes (default: image/jpeg).
+    temperature   Sampling temperature.
+    max_tokens    Maximum output tokens.
+    log_prefix    Caller-supplied prefix for the log ID, e.g. "a3f1c2e4-1-materials_agent".
+                  chat() appends the global call number to form the final ID.
+                  Build with make_log_prefix() + agent name; empty string produces bare call number.
     """
+    global _llm_call_counter
+    _llm_call_counter += 1
+    call_number = _llm_call_counter
+
     label = _label(schema, tools, image_bytes)
     llm = _make_llm(temperature, max_tokens)
 
@@ -162,10 +215,51 @@ async def chat(
 
     if schema is not None:
         result = await llm.with_structured_output(schema).ainvoke(lc_messages)
-        _log(messages, result.model_dump_json(indent=2), label)
+        _log(messages, result.model_dump_json(indent=2), label, log_prefix, call_number)
         return result  # type: ignore[return-value]
 
     result = await llm.ainvoke(lc_messages)
     response = str(result.content)
-    _log(messages, response, label)
+    _log(messages, response, label, log_prefix, call_number)
     return response
+
+
+async def chat_agentic(
+    messages: list[BaseMessage],
+    *,
+    tools: list,
+    log_prefix: str = "",
+    temperature: float = 0.2,
+    max_tokens: int = 4096,
+) -> AIMessage:
+    """
+    Multi-turn agentic variant of chat().
+
+    Accepts langchain BaseMessage objects directly so the caller can maintain a
+    conversation history that includes AIMessage + ToolMessage objects.
+    Returns the raw AIMessage so the caller can inspect tool_calls.
+
+    Used by the orchestrator's tool-calling loop and the data_agent mini-session.
+
+    Parameters
+    ----------
+    messages      Full conversation history as langchain BaseMessage objects.
+    tools         Tools to bind to the LLM for this call.
+    log_prefix    Same semantics as in chat() — caller appends its own name before passing.
+    temperature   Sampling temperature.
+    max_tokens    Maximum output tokens.
+    """
+    global _llm_call_counter
+    _llm_call_counter += 1
+    call_number = _llm_call_counter
+
+    llm = _make_llm(temperature, max_tokens).bind_tools(tools)
+    result: AIMessage = await llm.ainvoke(messages)
+
+    log_messages = _lc_to_dicts(messages)
+    parts = [str(result.content)] if result.content else []
+    if getattr(result, "tool_calls", None):
+        parts.append(f"[tool_calls: {json.dumps(result.tool_calls, default=str)}]")
+    _log(log_messages, "\n".join(parts) or "(empty)", "chat+tools", log_prefix, call_number)
+
+    return result

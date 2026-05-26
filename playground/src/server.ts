@@ -26,9 +26,10 @@ import { vfsTools } from "./tools/vfs.js";
 import { memoryStore } from "./tools/memory.js";
 import { memoryTools } from "./tools/memory.js";
 import { domainAgentDefs } from "./agents/registry.js";
-import { createOverlordAgent } from "./agents/overlord_agent.js";
-import { createReviewAgent } from "./agents/review_agent.js";
-import { createDomainAgent, DEFAULT_DOMAIN_AGENT_PROMPTS } from "./agents/domain_agents/index.js";
+import { createOverlordAgent, OVERLORD_SYSTEM_PROMPT } from "./agents/overlord_agent.js";
+import { createReviewAgent, REVIEW_SYSTEM_PROMPT } from "./agents/review_agent.js";
+import { createJustChatAgent, JUST_CHAT_SYSTEM_PROMPT } from "./agents/just_chat_agent.js";
+import { createDomainAgent, getAllToolNames } from "./agents/domain_agents/index.js";
 import type { DomainAgentDef } from "./agents/overlord_agent.js";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { dirname, join } from "path";
@@ -36,53 +37,107 @@ import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
-const OPENAI_API_KEY = process.env.OPENAI_API_KEY ?? "";
-const MODEL_ID = process.env.OPENAI_MODEL ?? "gpt-4o";
+const FALLBACK_API_KEY = process.env.GOOGLE_API_KEY ?? "";
+const MODEL_ID = process.env.GEMINI_MODEL ?? "gemini-2.5-flash-lite";
 
-if (!OPENAI_API_KEY) {
-  console.error("Error: OPENAI_API_KEY environment variable is not set.");
-  process.exit(1);
+if (!FALLBACK_API_KEY) {
+  console.warn(
+    "Warning: GOOGLE_API_KEY is not set. " +
+    "Learners must supply their own API key via the UI (BYOK mode)."
+  );
 }
 
 // ---------------------------------------------------------------------------
-// Mutable domain agent registry (learners can modify prompts at runtime)
+// Agent registries
 // ---------------------------------------------------------------------------
 
+// System-defined domain agents (from playground_agent output)
 const agentRegistry = new Map<string, DomainAgentDef>(
   domainAgentDefs.map((d) => [d.id, d])
 );
+
+// User overrides + new agents (persisted to server at runtime, sourced from client localStorage)
+const customAgents = new Map<string, DomainAgentDef>();
+
+// Canonical definitions for the three built-in system agents (used for GET /api/agents/:id)
+const systemAgentDefs = new Map<string, DomainAgentDef>([
+  ["just_chat", {
+    id: "just_chat",
+    description: "Open chat — no special role, all tools available",
+    systemPrompt: JUST_CHAT_SYSTEM_PROMPT,
+    tools: getAllToolNames(),
+    params: [],
+  }],
+  ["overlord", {
+    id: "overlord",
+    description: "Orchestrator — delegates to specialised sub-agents",
+    systemPrompt: OVERLORD_SYSTEM_PROMPT,
+    tools: ["save_memory", "recall_memory", "list_memories"],
+    params: [],
+  }],
+  ["review", {
+    id: "review",
+    description: "Plan/Build/Review — methodical problem solver",
+    systemPrompt: REVIEW_SYSTEM_PROMPT,
+    tools: ["list_files", "read_file", "save_memory", "recall_memory", "list_memories"],
+    params: [],
+  }],
+]);
+
+// ---------------------------------------------------------------------------
+// Session management — keeps Agent instances alive across HTTP requests
+// ---------------------------------------------------------------------------
+
+const SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutes
+
+interface Session {
+  agent: Agent;
+  agentId: string;
+  lastUsed: number;
+}
+
+const sessions = new Map<string, Session>();
+
+function cleanSessions() {
+  const now = Date.now();
+  for (const [sid, s] of sessions) {
+    if (now - s.lastUsed > SESSION_TTL_MS) sessions.delete(sid);
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Run a domain agent to completion and return its final text response
 // ---------------------------------------------------------------------------
 
-async function runDomainAgent(
-  agentId: string,
-  contextVars: Record<string, string>,
-  task: string
-): Promise<string> {
-  const def = agentRegistry.get(agentId);
-  if (!def) return `Unknown agent: ${agentId}`;
+function makeRunDomainAgent(apiKey: string) {
+  return async (
+    agentId: string,
+    contextVars: Record<string, string>,
+    task: string
+  ): Promise<string> => {
+    const def = agentRegistry.get(agentId);
+    if (!def) return `Unknown agent: ${agentId}`;
 
-  const agent = createDomainAgent(def, contextVars, OPENAI_API_KEY, MODEL_ID);
-  let finalText = "";
+    const agent = createDomainAgent(def, contextVars, apiKey, MODEL_ID);
+    let finalText = "";
 
-  agent.subscribe(async (event) => {
-    if (event.type === "agent_end") {
-      const last = event.messages[event.messages.length - 1];
-      if (last && "role" in last && (last as any).role === "assistant") {
-        const content = (last as any).content ?? [];
-        finalText = content
-          .filter((c: any) => c.type === "text")
-          .map((c: any) => (c as any).text as string)
-          .join("");
+    agent.subscribe(async (event) => {
+      if (event.type === "agent_end") {
+        const last = event.messages[event.messages.length - 1];
+        if (last && "role" in last && (last as any).role === "assistant") {
+          const content = (last as any).content ?? [];
+          finalText = content
+            .filter((c: any) => c.type === "text")
+            .map((c: any) => (c as any).text as string)
+            .join("");
+        }
       }
-    }
-  });
+    });
 
-  await agent.prompt(task);
-  await agent.waitForIdle();
-  return finalText || "(no response)";
+    await agent.prompt(task);
+    await agent.waitForIdle();
+    return finalText || "(no response)";
+  };
 }
 
 // ---------------------------------------------------------------------------
@@ -105,22 +160,44 @@ app.post("/api/chat", async (c) => {
     session_id?: string;
   }>();
 
-  const { agent_id, message } = body;
-  let agent: Agent;
+  const { agent_id, message, session_id } = body;
 
-  if (agent_id === "overlord") {
-    agent = createOverlordAgent(
-      Array.from(agentRegistry.values()),
-      runDomainAgent,
-      OPENAI_API_KEY,
-      MODEL_ID
-    );
-  } else if (agent_id === "review") {
-    agent = createReviewAgent(OPENAI_API_KEY, MODEL_ID);
+  // BYOK: accept key from header, fall back to env var
+  const apiKey = c.req.header("x-api-key") || FALLBACK_API_KEY;
+  if (!apiKey) {
+    return c.json({ error: "No API key. Set GOOGLE_API_KEY or provide x-api-key header." }, 401);
+  }
+
+  cleanSessions();
+
+  // Reuse existing session or create a fresh agent
+  let agent: Agent;
+  const existing = session_id ? sessions.get(session_id) : null;
+
+  if (existing && existing.agentId === agent_id) {
+    agent = existing.agent;
+    existing.lastUsed = Date.now();
   } else {
-    const def = agentRegistry.get(agent_id);
-    if (!def) return c.json({ error: `Unknown agent: ${agent_id}` }, 404);
-    agent = createDomainAgent(def, {}, OPENAI_API_KEY, MODEL_ID);
+    const runDomainAgent = makeRunDomainAgent(apiKey);
+
+    // Priority: user override → system constructors → domain registry
+    if (customAgents.has(agent_id)) {
+      agent = createDomainAgent(customAgents.get(agent_id)!, {}, apiKey, MODEL_ID);
+    } else if (agent_id === "overlord") {
+      agent = createOverlordAgent(Array.from(agentRegistry.values()), runDomainAgent, apiKey, MODEL_ID);
+    } else if (agent_id === "review") {
+      agent = createReviewAgent(apiKey, MODEL_ID);
+    } else if (agent_id === "just_chat") {
+      agent = createJustChatAgent(apiKey, MODEL_ID);
+    } else {
+      const def = agentRegistry.get(agent_id);
+      if (!def) return c.json({ error: `Unknown agent: ${agent_id}` }, 404);
+      agent = createDomainAgent(def, {}, apiKey, MODEL_ID);
+    }
+
+    if (session_id) {
+      sessions.set(session_id, { agent, agentId: agent_id, lastUsed: Date.now() });
+    }
   }
 
   // SSE stream
@@ -165,17 +242,31 @@ app.post("/api/chat", async (c) => {
 // ---------------------------------------------------------------------------
 
 app.get("/api/agents", (c) => {
-  const list = [
-    { id: "overlord", description: "Orchestrator — delegates to specialised sub-agents", type: "default" },
-    { id: "review", description: "Plan/Build/Review — methodical problem solver", type: "default" },
-    ...Array.from(agentRegistry.values()).map((d) => ({
-      id: d.id,
-      description: d.description,
-      type: "domain",
-      params: d.params,
-      tools: d.tools,
-    })),
-  ];
+  const seenIds = new Set<string>();
+  const list: object[] = [];
+
+  const pushAgent = (id: string, base: DomainAgentDef, type: string) => {
+    if (seenIds.has(id)) return;
+    seenIds.add(id);
+    const override = customAgents.get(id);
+    const def = override ?? base;
+    list.push({ id, description: def.description, type, params: def.params, tools: def.tools, isCustomized: !!override });
+  };
+
+  // System agents first (just_chat listed first as the default)
+  for (const [id, def] of systemAgentDefs) pushAgent(id, def, "system");
+
+  // Domain agents from registry
+  for (const [id, def] of agentRegistry) pushAgent(id, def, "domain");
+
+  // Custom-only agents (not in registry or systemDefs)
+  for (const [id, def] of customAgents) {
+    if (!seenIds.has(id)) {
+      seenIds.add(id);
+      list.push({ id, description: def.description, type: "custom", params: def.params, tools: def.tools, isCustomized: true });
+    }
+  }
+
   return c.json(list);
 });
 
@@ -185,28 +276,34 @@ app.get("/api/agents", (c) => {
 
 app.get("/api/agents/:id", (c) => {
   const id = c.req.param("id");
-  const def = agentRegistry.get(id);
+  const def = customAgents.get(id) ?? agentRegistry.get(id) ?? systemAgentDefs.get(id);
   if (!def) return c.json({ error: "Not found" }, 404);
   return c.json(def);
 });
 
 // ---------------------------------------------------------------------------
-// PUT /api/agents/:id  — update or create a domain agent
+// PUT /api/agents/:id  — create or override any agent (persists for session)
 // ---------------------------------------------------------------------------
 
 app.put("/api/agents/:id", async (c) => {
   const id = c.req.param("id");
   const body = await c.req.json<Partial<DomainAgentDef>>();
-  const existing = agentRegistry.get(id) ?? {
-    id,
-    description: "",
-    systemPrompt: "",
-    tools: [],
-    params: [],
+  const base = customAgents.get(id) ?? agentRegistry.get(id) ?? systemAgentDefs.get(id) ?? {
+    id, description: "", systemPrompt: "", tools: [], params: [],
   };
-  const updated: DomainAgentDef = { ...existing, ...body, id };
-  agentRegistry.set(id, updated);
+  const updated: DomainAgentDef = { ...base, ...body, id };
+  customAgents.set(id, updated);
+  // Keep domain registry in sync so overlord's subagent list stays accurate
+  if (agentRegistry.has(id)) agentRegistry.set(id, updated);
   return c.json(updated);
+});
+
+// ---------------------------------------------------------------------------
+// GET /api/tools — list all available tool names
+// ---------------------------------------------------------------------------
+
+app.get("/api/tools", (c) => {
+  return c.json(getAllToolNames());
 });
 
 // ---------------------------------------------------------------------------

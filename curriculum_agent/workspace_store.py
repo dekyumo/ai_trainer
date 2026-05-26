@@ -36,7 +36,6 @@ from curriculum_agent.models import (
     Concept,
     CurriculumPlan,
     LearnerProfile,
-    MaterialSpec,
     Module,
     ModuleContent,
     PlaygroundManifest,
@@ -60,7 +59,6 @@ _LIST_TYPES: dict[type, tuple[str, Callable[[Any], str]]] = {
     Concept:       ("concepts",        lambda c: _slugify(c.name)),
     Module:        ("modules",         lambda m: m.id),
     AlignmentRow:  ("alignment_rows",  lambda r: _slugify(r.concept)),
-    MaterialSpec:  ("materials",       lambda m: m.id),
     ModuleContent: ("module_contents", lambda mc: mc.module_id),
 }
 
@@ -192,6 +190,5 @@ class WorkspaceStore:
             "concepts": len(self.list_all(Concept)),
             "modules": len(self.list_all(Module)),
             "alignment_rows": len(self.list_all(AlignmentRow)),
-            "materials": len(self.list_all(MaterialSpec)),
             "module_contents": len(self.list_all(ModuleContent)),
         }

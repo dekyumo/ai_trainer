@@ -8,15 +8,22 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 import type { DomainAgentDef } from "./overlord_agent.js";
 import { DEFAULT_DOMAIN_AGENT_PROMPTS } from "./domain_agents/index.js";
+import { GENERATED_AGENT_DEFS } from "../generated/agents.js";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const MANIFEST_PATH = join(__dirname, "../../../output/playground_manifest.json");
 
 function loadDomainAgentDefs(): DomainAgentDef[] {
+  // Generated content (from make_playground) takes priority
+  if (GENERATED_AGENT_DEFS.length > 0) {
+    return GENERATED_AGENT_DEFS;
+  }
+
+  // Legacy: load from manifest file written to output/
   if (existsSync(MANIFEST_PATH)) {
     try {
       const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf-8"));
-      return (manifest.domain_agents ?? []).map((spec: any) => ({
+      const defs = (manifest.domain_agents ?? []).map((spec: any) => ({
         id: spec.id,
         description: spec.description,
         tools: spec.tools ?? [],
@@ -25,12 +32,13 @@ function loadDomainAgentDefs(): DomainAgentDef[] {
           DEFAULT_DOMAIN_AGENT_PROMPTS[spec.id] ??
           `You are the ${spec.id} agent. ${spec.description}`,
       }));
+      if (defs.length > 0) return defs;
     } catch {
       // fall through
     }
   }
 
-  // Built-in defaults for the milling curriculum
+  // Built-in defaults for the milling demo
   return [
     {
       id: "sensor_agent",

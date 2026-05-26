@@ -1,0 +1,1390 @@
+{
+  "name": "module_content_v1",
+  "description": "Module content quality eval — 3 advanced HRK modules (Context Engineering, RAG, Agent Memory). Each case provides a learner profile, module + concept spec, full alignment rows, and ~10-12 resource candidates with 2 cross-injected irrelevant resources. The generate step runs reranking + VFS + writing; no ResourceStore needed. Add a case whenever a real production module surfaces a quality failure.",
+  "cases": [
+    {
+      "id": "hrk_context_engineering",
+      "description": "HR manager (Japanese), AI course — Context Engineering (M9, seq 9). Tests structuring prompt+data inputs. Hard: requires understanding of prior Prompt + Context Window concepts.",
+      "input": {
+        "profile": {
+          "name": "HRK",
+          "language_prompt": "Write all content in Japanese, her native language. Retain English technical terms in their original form, immediately followed by a Japanese gloss in parentheses. Avoid overly formal academic register.",
+          "background": "HR manager with 8 years experience at a multinational corporation, no technical background",
+          "domain": "human resources, talent management, employment law, corporate training",
+          "course_topic": "AI for professional use (tokens, prompts, transformers, context engineering, tool use, RAG, chunking, context window, CoT, meta prompting, hallucinations, temperature, long running agents, agent memory, plan-implement-verify, etc...)",
+          "vfs_domain_assets": [
+            "employee_profiles",
+            "job_descriptions",
+            "performance_reviews"
+          ],
+          "domain_agents": [
+            {
+              "id": "sick_days_db",
+              "description": "Records employee sick days",
+              "tools": [
+                "read_sick_days",
+                "add_sick_day",
+                "remove_sick_day"
+              ],
+              "params": [
+                {
+                  "name": "employee_id",
+                  "description": "Employee identifier"
+                },
+                {
+                  "name": "date",
+                  "description": "Date of the sick day to add or remove, YYYY-MM-DD, only for adding or removing"
+                }
+              ]
+            },
+            {
+              "id": "pay_database",
+              "description": "retrieves employee pay history  ",
+              "tools": [
+                "read_pay_history"
+              ],
+              "params": [
+                {
+                  "name": "employee_id",
+                  "description": "Employee identifier"
+                }
+              ]
+            }
+          ]
+        },
+        "module": {
+          "id": "M9",
+          "title": "AIの文脈設計：コンテキストエンジニアリング",
+          "description": "AIモデルの出力を最大化するために、プロンプトと提供データを効果的に選択、構造化、フォーマットするコンテキストエンジニアリングを実践します。",
+          "concept": "Context Engineering",
+          "sequence": 9
+        },
+        "concept": {
+          "name": "Context Engineering",
+          "description": "The practice of carefully designing the input (prompt and any provided data) to an AI model to maximize the quality and relevance of its output. It involves selecting, structuring, and formatting information effectively.",
+          "domain_examples": [
+            "structuring an employee's performance data and the review template together in the prompt for a balanced evaluation",
+            "providing relevant sections of employment law alongside a specific scenario to get an accurate compliance assessment",
+            "including the job description and candidate's resume side-by-side in the prompt for better candidate screening advice"
+          ],
+          "domain_exercises": [
+            "engineer the context for an AI to draft a promotion recommendation, including past performance reviews and the target role's requirements",
+            "experiment with different ways to present employee survey results in the prompt to get more insightful analysis"
+          ],
+          "tags": [
+            "prompting",
+            "input",
+            "optimization",
+            "llm"
+          ],
+          "references": [],
+          "prerequisite_concepts": [
+            "Prompt",
+            "Context Window"
+          ]
+        },
+        "alignment_rows": [
+          {
+            "concept": "Agent Memory",
+            "means": [
+              "Read source on agent memory mechanisms (エージェントメモリメカニズムに関する資料を読む)",
+              "Compare agents with and without memory in multi-turn conversations (マルチターンの会話でメモリを持つエージェントと持たないエージェントを比較する)",
+              "Guided exercise: Configure an agent to recall previous interaction details during a simulated performance review (シミュレートされたパフォーマンスレビュー中に以前の対話の詳細を思い出すようにエージェントを設定するガイド付き演習)"
+            ],
+            "learner_action": "パフォーマンスレビュー中に以前の対話の詳細を思い出すようにエージェントを設定する",
+            "outcome": "AIエージェントが過去の情報を記憶、想起、活用して、より一貫性のある対話を維持できる能力を説明できる"
+          },
+          {
+            "concept": "Chain-of-Thought (CoT) Prompting",
+            "means": [
+              "Read source on CoT prompting (CoTプロンプティングに関する資料を読む)",
+              "Compare standard prompts vs. CoT prompts for problem-solving (問題解決のための標準プロンプトとCoTプロンプトを比較する)",
+              "Guided exercise: Apply CoT prompting to a complex HR policy interpretation task (複雑な人事ポリシー解釈タスクにCoTプロンプティングを適用するガイド付き演習)"
+            ],
+            "learner_action": "複雑な人事ポリシー解釈タスクにCoTプロンプティングを適用する",
+            "outcome": "複雑な問題を解決するために、段階的な推論を促すCoTプロンプトを作成できる"
+          },
+          {
+            "concept": "Chunking",
+            "means": [
+              "Read source on text chunking strategies (テキストチャンキング戦略に関する資料を読む)",
+              "CCQ on optimal chunk size for different tasks (異なるタスクに対する最適なチャンクサイズに関する理解度確認クイズ)",
+              "Free exercise: Chunk a long HR policy document for analysis using the chunking tool (チャンキングツールを使用して分析のために長い人事ポリシー文書をチャンク化する自由演習)"
+            ],
+            "learner_action": "長い人事ポリシー文書を分析のためにチャンク化する",
+            "outcome": "大量のテキストデータを管理可能なチャンクに効果的に分割できる"
+          },
+          {
+            "concept": "Context Engineering",
+            "means": [
+              "Read source on context engineering principles (コンテキストエンジニアリングの原則に関する資料を読む)",
+              "Analyze case studies of effective context engineering in HR AI applications (人事AIアプリケーションにおける効果的なコンテキストエンジニアリングのケーススタディを分析する)",
+              "Guided exercise: Design and refine prompts with relevant data for employee onboarding scenario using sensor_agent (sensor_agentを使用して従業員のオンボーディングシナリオのための関連データでプロンプトを設計および改良するガイド付き演習)"
+            ],
+            "learner_action": "従業員のオンボーディングシナリオのためのプロンプトを設計および改良する",
+            "outcome": "AIモデルのパフォーマンスを向上させるために、プロンプトとデータ入力を効果的に構造化およびフォーマットできる"
+          },
+          {
+            "concept": "Context Window",
+            "means": [
+              "Read source on context window limitations (コンテキストウィンドウの制限に関する資料を読む)",
+              "CCQ on token limits and their impact (トークン制限とその影響に関する理解度確認クイズ)",
+              "Exercise: Experiment with input length to observe context window effects (コンテキストウィンドウの効果を観察するために、入力長の実験を行う)"
+            ],
+            "learner_action": "入力長を変更してコンテキストウィンドウの効果を観察する",
+            "outcome": "AIモデルのコンテキストウィンドウの制限を理解し、それが応答にどのように影響するかを説明できる"
+          },
+          {
+            "concept": "Hallucinations",
+            "means": [
+              "Read source on AI hallucinations (AIハルシネーションに関する資料を読む)",
+              "Analyze examples of AI-generated hallucinations in HR contexts (人事の文脈におけるAI生成ハルシネーションの例を分析する)",
+              "Guided exercise: Identify potential hallucinations in AI responses using fact-checking (事実確認を使用してAI応答における潜在的なハルシネーションを特定するガイド付き演習)"
+            ],
+            "learner_action": "AI応答における潜在的なハルシネーションを特定する",
+            "outcome": "AIハルシネーションを認識し、その原因と潜在的な影響を説明できる"
+          },
+          {
+            "concept": "Long-Running Agents",
+            "means": [
+              "Read source on long-running agents (長期実行エージェントに関する資料を読む)",
+              "Analyze scenarios where long-running agents are beneficial in HR (人事における長期実行エージェントが有益なシナリオを分析する)",
+              "Guided exercise: Set up a simple long-running agent to monitor employee training completion over a week (1週間にわたる従業員のトレーニング完了を監視するために、簡単な長期実行エージェントを設定するガイド付き演習)"
+            ],
+            "learner_action": "従業員のトレーニング完了を監視するために長期実行エージェントを設定する",
+            "outcome": "複数のステップや対話にわたるタスクを実行できる長期実行エージェントの概念を理解し、その利点を説明できる"
+          },
+          {
+            "concept": "Meta Prompting",
+            "means": [
+              "Read source on meta-prompting techniques (メタプロンプティング技術に関する資料を読む)",
+              "Interactive exercise: Use an AI agent to generate prompts for specific HR tasks (特定のHRタスクのプロンプトを生成するためにAIエージェントを使用するインタラクティブ演習)",
+              "Guided exercise: Refine AI-generated prompts for better performance in talent acquisition using prompt engineering principles (人材獲得におけるパフォーマンス向上のためにAI生成プロンプトを改良するガイド付き演習)"
+            ],
+            "learner_action": "人材獲得のためのAI生成プロンプトを改良する",
+            "outcome": "プロンプトエンジニアリングプロセスを支援するためにメタプロンプティングを活用できる"
+          },
+          {
+            "concept": "Plan-Implement-Verify (PIV) Loop",
+            "means": [
+              "Read source on the PIV framework (PIVフレームワークに関する資料を読む)",
+              "Analyze case studies of autonomous agents using PIV (PIVを使用した自律エージェントのケーススタディを分析する)",
+              "Design exercise: Outline a PIV loop for an AI agent to automate employee onboarding process (従業員のオンボーディングプロセスを自動化するためにAIエージェントのPIVループの概要を説明する設計演習)"
+            ],
+            "learner_action": "従業員のオンボーディングプロセスを自動化するためのPIVループを設計する",
+            "outcome": "AIエージェントが自律的にタスクを実行するためのPIVフレームワークを設計および説明できる"
+          },
+          {
+            "concept": "Prompt",
+            "means": [
+              "Read source on prompt engineering basics (プロンプトエンジニアリングの基本に関する資料を読む)",
+              "Interactive exercise: Write prompts for different HR scenarios (異なる人事シナリオに対応するプロンプトを作成するインタラクティブ演習)",
+              "Critique example prompts for clarity and effectiveness (明確さと効果性のためにプロンプトの例を評価する)"
+            ],
+            "learner_action": "人事シナリオに基づいた効果的なプロンプトを作成する",
+            "outcome": "明確で効果的なAIプロンプトを作成し、AIの応答をガイドできる"
+          },
+          {
+            "concept": "Retrieval-Augmented Generation (RAG)",
+            "means": [
+              "Read source on RAG principles and benefits (RAGの原則と利点に関する資料を読む)",
+              "Demonstration: Use RAG to answer questions based on a provided HR knowledge base (提供された人事ナレッジベースに基づいて質問に回答するためにRAGを使用するデモンストレーション)",
+              "Free exercise: Build a RAG pipeline to retrieve information from employee handbooks using list_files and read_file (list_filesおよびread_fileを使用して従業員ハンドブックから情報を取得するためにRAGパイプラインを構築する自由演習)"
+            ],
+            "learner_action": "従業員ハンドブックから情報を取得するためにRAGパイプラインを構築する",
+            "outcome": "外部データソースを活用して、より正確で情報に基づいたAI応答を生成するためにRAGを実装できる"
+          },
+          {
+            "concept": "Temperature",
+            "means": [
+              "Read source on the temperature parameter (温度パラメータに関する資料を読む)",
+              "Interactive exercise: Adjust temperature and observe changes in AI output for creative writing tasks (クリエイティブライティングタスクのAI出力の変化を観察するために、温度を調整するインタラクティブ演習)",
+              "Compare AI responses generated with different temperature settings (異なる温度設定で生成されたAI応答を比較する)"
+            ],
+            "learner_action": "温度設定を変更してAI応答の創造性を調整する",
+            "outcome": "温度パラメータを調整して、AIの応答の創造性と一貫性を制御できる"
+          },
+          {
+            "concept": "Tokens",
+            "means": [
+              "Read source on tokenisation (トークン化に関する資料を読む)",
+              "CCQ on token boundaries (トークン境界に関する理解度確認クイズ)",
+              "Exercise: Count tokens in HR policy documents using a tokenizer tool (トークナイザーツールを使用して人事ポリシー文書のトークン数を数える演習)"
+            ],
+            "learner_action": "HRポリシー文書のトークン数を正確に数える",
+            "outcome": "トークン化の基本を理解し、HR関連文書におけるトークン数を推定できる"
+          },
+          {
+            "concept": "Tool Use",
+            "means": [
+              "Read source on AI tool integration (AIツール統合に関する資料を読む)",
+              "Demonstration: Use sick_days_db agent to query employee absence data (従業員の欠勤データを照会するためにsick_days_dbエージェントを使用するデモンストレーション)",
+              "Guided exercise: Use pay_database agent to retrieve employee pay history (従業員の給与履歴を取得するためにpay_databaseエージェントを使用するガイド付き演習)"
+            ],
+            "learner_action": "pay_databaseエージェントを使用して従業員の給与履歴を取得する",
+            "outcome": "AIモデルが外部ツール（データベースなど）と連携して、特定のデータやアクションを実行できる"
+          },
+          {
+            "concept": "Transformers",
+            "means": [
+              "Read source on Transformer architecture (トランスフォーマーアーキテクチャに関する資料を読む)",
+              "Watch video explaining attention mechanisms (注意メカニズムを解説するビデオを視聴する)",
+              "Guided exercise: Analyze a simple sentence's attention weights with a visualization tool (可視化ツールを使用して簡単な文の注意の重みを分析するガイド付き演習)"
+            ],
+            "learner_action": "簡単な文の注意の重みを分析する",
+            "outcome": "トランスフォーマーアーキテクチャの基本と注意メカニズムの役割を説明できる"
+          }
+        ],
+        "resource_candidates": [
+          {
+            "url": "https://www.promptingguide.ai/guides/context-engineering-guide",
+            "type": "page",
+            "title": "Context Engineering Guide | Prompt Engineering Guide<!-- -->",
+            "one_liner": "This guide explains context engineering as the optimization of information within an LLM's context window for better AI agent workflows.",
+            "summary_200": "This guide defines context engineering as the crucial process of optimizing the information provided within an LLM's context window. It emphasizes that this involves careful consideration of the prompt's context and structure to achieve desired outcomes when developing AI agent workflows. The article aims to provide a practical, step-by-step approach to implementing context engineering, building upon existing explanations of the concept.",
+            "full_text": "## **What is Context Engineering?**. It is so important that it is now being rebranded as ***context engineering***. Much has been written already about context engineering (Ankur Goyal (opens in a new tab), Walden Yan (opens in a new tab), Tobi Lutke (opens in a new tab), and Andrej Karpathy (opens in a new tab)), but I wanted to write about my thoughts on the topic and show you a concrete step-by-step guide putting context engineering into action in developing an AI agent workflow. I am not entirely sure who coined context engineering, but we will build on this figure from Dex Horthy (opens in a new tab) that briefly explains a bit about what context engineering is. In prompt engineering, you have to think more carefully about the context and structure of your prompt. In other words, what you are trying to achieve in context engineering is optimizing the information you are providing in the context window of the LLM.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://blog.langchain.com/context-engineering-for-agents/",
+            "type": "page",
+            "title": "Context Engineering",
+            "one_liner": "This post explains context engineering for AI agents, detailing strategies like write, select, compress, and isolate to manage information within an agent's context window.",
+            "summary_200": "This article delves into context engineering for AI agents, explaining its importance for effective task performance. It likens the LLM's context window to RAM, emphasizing the need to fill it with precise information at each step. The post outlines four key strategies: write, select, compress, and isolate, illustrating them with examples from popular agents and research papers. Context engineering is presented as an umbrella term for managing various types of context, crucial for agents that interleave LLM and tool calls, using feedback to guide their next actions and storing information outside the context window for later retrieval.",
+            "full_text": "## Context Engineering for Agents. Agents need context to perform tasks. Context engineering is the art and science of filling the context window with just the right information at each step of an agent’s trajectory. In this post, we break down some common strategies — **write, select, compress, and isolate —** for context engineering by reviewing various popular agents and papers. # Context Engineering. The LLM is like the CPU and its context window is like the RAM, serving as the model’s working memory. > *[Context engineering is the] ”…delicate art and science of filling the context window with just the right information for the next step.”*. What are the types of context that we need to manage when building LLM applications? Context engineering as an umbrella that applies across a few different context types:. Agents interleave LLM calls and tool calls, using tool feedback to decide the next step. The idea is to save information outside of the context window so that it’s available to the agent.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://dev.to/nebulagg/context-engineering-for-ai-agents-a-practical-guide-5989",
+            "type": "page",
+            "title": "Context Engineering for AI Agents: A Practical Guide - DEV Community",
+            "one_liner": "A practical guide to context engineering for AI agents, focusing on curating all information an LLM sees to improve performance and reduce hallucinations.",
+            "summary_200": "This article defines context engineering as the practice of curating all information an AI agent receives, including prompts, system instructions, tool definitions, conversation history, and retrieved documents, to optimize performance and prevent issues like hallucinations. It differentiates context engineering from prompt engineering by highlighting its focus on managing the information that fits within the LLM's context window. The guide offers four practical strategies with Python code examples for implementing context engineering in AI agent development, emphasizing its importance for production systems dealing with complex workflows.",
+            "full_text": "# Context Engineering for AI Agents: A Practical Guide. Then you deploy it to production, hand it a real workflow with 30 conversation turns, 15 tool definitions, and a pile of retrieved documents -- and it starts hallucinating, ignoring instructions, and picking the wrong tools. Context engineering is the practice of curating *everything* an LLM sees before it responds -- not just the prompt, but the system instructions, tool definitions, conversation history, retrieved documents, and previous step results. While prompt engineering focuses on crafting the right instruction, context engineering decides what information makes it into the context window and what gets left out. This matters because in production agent systems, the context window is prime real estate. This guide gives you four concrete strategies to engineer your agent's context -- each with runnable Python code you can use today. The user sends a message, you wrap it in a system prompt, and the model responds.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://medium.com/@adnanmasood/context-engineering-elevating-ai-strategy-from-prompt-crafting-to-enterprise-competence-b036d3f7f76f",
+            "type": "page",
+            "title": "Context Engineering: Elevating AI Strategy from Prompt Crafting to Enterprise Competence",
+            "one_liner": "This article explains context engineering as a crucial step beyond prompt engineering for effective AI strategy, emphasizing the dynamic provision of background information for AI responses.",
+            "summary_200": "The article differentiates context engineering from prompt engineering, defining prompt engineering as crafting immediate instructions and context engineering as dynamically providing necessary background information for AI effectiveness. It highlights that while prompt engineering is about asking the right question, context engineering ensures the AI possesses the right knowledge and environment to answer it. The piece also touches upon 'Context Graphs' as a practical guide for governed context in LLMs and agents, suggesting a deeper dive into design patterns, evaluation metrics, and failure modes for building governed context systems. This distinction is vital for professionals aiming to elevate AI strategy from basic prompt crafting to enterprise-level competence.",
+            "full_text": "# Context Engineering: Elevating AI Strategy from Prompt Crafting to Enterprise Competence | by Adnan Masood, PhD. # Context Engineering: Elevating AI Strategy from Prompt Crafting to Enterprise Competence. Prompt engineering focuses on crafting the immediate instructions or query given to an AI (often a single, well-written prompt) [2]. In contrast, **context engineering** is about providing all the necessary background and information dynamically so the AI can respond effectively [1]. As one expert put it, if prompt engineering is about asking the right question, context engineering is about making sure the AI has the right knowledge and environment to answer that question [1]. Image 7: Context Graphs: A Practical Guide to Governed Context for LLMs, Agents, and Knowledge Systems. ## Context Graphs: A Practical Guide to Governed Context for LLMs, Agents, and Knowledge Systems ### Design patterns, evaluation metrics, and failure modes in context assembly — building governed context for LLMs and agents with….",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.datacamp.com/blog/context-engineering",
+            "type": "page",
+            "title": "Context Engineering: A Guide With Examples | DataCamp",
+            "one_liner": "This article provides a practical guide to context engineering, explaining its importance, techniques, and applications in making AI systems more context-aware.",
+            "summary_200": "This article defines context engineering as the process of providing relevant information to AI models to improve their performance and accuracy, especially as AI use cases become more complex. It differentiates context engineering from prompt engineering, highlighting that context engineering involves a broader set of techniques to make AI systems smarter and more context-aware. The guide covers practical methods for implementing context engineering, aiming to enhance AI's understanding and response generation capabilities. It is suitable for professionals looking to leverage AI more effectively by understanding how to manage and utilize the information fed to AI models.",
+            "full_text": "July 8, 2025 - As AI use cases grow more complex, writing a clever prompt is just one small part of a much larger challenge: context engineering. In this tutorial, I will explain what context engineering is, how it works, when to use it instead of regular prompt engineering, and the practical techniques that make AI systems smarter and more context-aware.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://memgraph.com/blog/context-engineering-for-beginners",
+            "type": "page",
+            "title": "Context Engineering for Beginners: A Developer’s Guide",
+            "one_liner": "A practical guide to context engineering for LLM applications, explaining its importance beyond prompt engineering and detailing its core components for professional use.",
+            "summary_200": "This article introduces context engineering as a crucial discipline for building reliable LLM applications, especially in enterprise settings. It argues that while prompt engineering shapes model behavior, context engineering determines the information the model can access and use. The guide highlights that LLM failures often stem from a lack of relevant, well-structured data rather than poor prompts. It breaks down context engineering into four key components: Context Definition (identifying necessary data, user intent, and business rules), Curation (cleaning, organizing, and structuring information, often using knowledge graphs), and implicitly covers the remaining components by discussing how to ensure the model sees the right data at the right time. The article is aimed at developers building RAG and agentic workflows, providing practical insights for professional AI development.",
+            "full_text": "Context Engineering for Beginners: A Developer’s Guide\nLLM apps fail in predictable ways.\nThey fail when the question is specific to your business. They fail when a user asks for a policy exception. They fail when an agent has to choose the right tool under pressure. They fail when data lives in multiple systems that were never designed to agree with each other.\nMany teams try to fix this with better prompts. That helps for tone and structure, but it does not solve the core issue.\nIn most real enterprise work, the problem is not that the model cannot talk. The problem is that the model cannot reliably find, understand, and scope the information it needs for the task.\nThat is what context engineering is about.\nThis guide is written for AI engineers building RAG, GraphRAG, and agentic workflows. It aims to be practical and honest. You will find mental models, architecture patterns, and a checklist you can use on Monday morning.\nWhy Prompts Are Not Enough\nPrompt engineering remains useful. You will still need clear instructions, guardrails in language, and consistent output formats. A well-made prompt can reduce ambiguity and improve the model’s ability to follow intent.\nBut prompts can’t create enterprise knowledge that is missing from the model’s view of the world. You can’t add all the documents into a prompt.\nIf your LLM has never seen your internal policies, your product quirks, the way your catalog is actually organised, or your approval rules, then the most polished prompt on earth will not make it produce correct, governed answers.\nThis is why the same pattern keeps showing up across teams that try to ship LLM features into production.\n- Great demo quality\n- Fragile production behavior\n- Rising costs as they stuff more tokens into the window\n- Confusing errors when the model has to combine facts across systems\nWhen this happens, you are dealing with a context problem, not a prompt problem.\nWhat is Context Engineering\nSimply put, Context Engineering is the practice of regulating and optimising the AI environment so that the model always sees the right data, with the right structure, under the right rules, at the right moment.\nIt is not a single trick or library. It is a design discipline that sits alongside prompting, RAG, memory, and tool use, and decides what information is allowed into the model’s field of view.\nYou can think of the relationship like this:\n- Prompt engineering shapes how the model should behave.\n- Context engineering shapes what the model is allowed to know and reveal for this task.\nContext engineering can be breaken down into four core components:\nContext Engineering Components\n1. Context Definition\nContext definition is where you decide what actually matters for a task.\nIn practice, that means identifying:\n- the data you need\n- the user intent\n- the business rules that apply\n- any regulatory or compliance constraints\nWithout this step, teams tend to throw “all the data” at the model. That leads to noise, higher cost, and brittle behaviour.\nA good context definition for a sales assistant, for example, will spell out that it needs:\n- current opportunity details\n- account history\n- product and pricing eligibility\n- approval thresholds for discounts\nA fraud assistant will need a very different context definition, centred on transaction graphs, device histories, and case outcomes.\n2. Curation\nCuration is the work of cleaning, organising, and structuring information so that the model can actually use it.\nThis is where knowledge graphs and GraphRAG become practical tools rather than buzzwords.\nIn curation, you:\n- resolve entities that appear differently across systems\n- link customers, products, policies, events, and tickets\n- normalise inconsistent fields\n- attach business meaning to raw data\nThe context engineering master file describes this as cleaning, organising, and structuring information, often using knowledge graphs, so that it is ready for AI consumption.\nWithout curation, you end up with an LLM staring at messy, duplicated, or contradictory data. It will still answer. It just won’t know which version of reality to trust.\n3. Integration\nIntegration is about connecting these curated context layers to the LLM system.\nIn practice this means combining:\n- graph-based context\n- vector indices over text\n- live tools and APIs\n- memory and task history\nthrough APIs, pipelines, and context-fusion methods, so the model can dynamically use both structured and unstructured data during a task.\nThis is where retrieval strategies live. You decide:\n- which store to query first\n- how to join results from graphs and vectors\n- how to trim and summarise context before it reaches the model\nEffective integration is what stops the LLM from drowning in context windows while still giving it enough evidence to make reliable decisions.\n4. Governance\nGovernance is the safety net and the brakes.\nIt covers:\n- rules for data access and visibility\n- validation and quality checks on retrieved context\n- update policies so stale data does not quietly undermine answers\n- controls over what the LLM can retrieve and reveal to which user\nFor enterprise apps, this is non-negotiable. Governance is where you encode who is allowed to see what, how PII is treated, what gets logged, and where human approval is required.\nIn other words, governance is how context engineering keeps powerful LLMs inside the bounds your organisation can actually accept.\nContext Engineering is Cross-Functional by Design\nIt is easy to think of context engineering as something you only need for developer-facing tools or technical workflows. In reality, it becomes even more important when your end users sit in marketing, sales, HR, finance, or operations.\nA few examples:\n- A marketing assistant that suggests next-best campaigns needs to know which audiences are already saturated, which offers are allowed in each region, and which channels are currently under a freeze.\n- A sales copilot drafting proposals needs to understand account history, current commercial terms, and which concessions require manager approval.\n- An HR assistant answering benefits questions needs to apply different rules by country, role, and contract type without leaking sensitive data.\n- A medical research helper needs to respect study protocols, inclusion and exclusion criteria, and regulatory boundaries when suggesting interpretations.\n- A fraud-review assistant must see transaction graphs, device histories, and past cases together to avoid either blocking good customers or waving through risky ones.\nAll of these examples rely on the same underlying capability. The model must see the right slice of organisational knowledge, structured in a way that reflects how the business actually works, and scoped according to who is asking.\nThat is what context engineering delivers.\nA Concrete Example: Context Engineering in Action\nImagine an internal support agent with access to an identity system, a ticketing tool, and a knowledge base.\nA manager types:\nDisable access for the contractor who left last week.\nA naive agentic setup might expose all tools at once and let the LLM decide what to do. This is where mistakes multiply. The model may:\n- disable the wrong identity because two names are similar\n- pull HR details it should never see\n- infer that a bulk action is needed\n- skip the organisation’s change-control rules\nA good context engineering setup changes the workflow:\n- First, it resolves the entity, cross-checking identity records with contract end dates and manager ownership.\n- Then it retrieves the relevant policy that governs off-boarding.\n- It validates that the requester is allowed to initiate the action.\n- Only then does it make the tool available for execution.\nThis does not require a superhuman model. It requires a system that controls context and tool availability based on structured understanding.\nWhy GraphRAG is a Practical Context Engineering Technique\nTraditional RAG is effective when the question is mostly abou",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.singlestore.com/blog/context-engineering-a-definitive-guide/",
+            "type": "page",
+            "title": "Context Engineering: A Definitive Guide",
+            "one_liner": "A guide to context engineering in AI, explaining its role in improving AI reliability and how SingleStore's MCP facilitates it.",
+            "summary_200": "This article defines context engineering as treating AI as part of a complete system to ensure it has the necessary information for intelligent decisions and consistent results. It highlights the importance of context engineering for AI reliability by systematically eliminating information gaps. The SingleStore MCP is presented as a key tool that acts as an intermediary between data sources and AI models, enabling dynamic context elicitation. This process involves fetching, assembling, and securing relevant information tailored to the AI's current task, thereby improving response relevance and grounding outputs in enterprise knowledge. The article also touches upon how SingleStore supports context engineering and how developers can build context-aware AI workflows using the platform.",
+            "full_text": "Context engineering treats the AI as part of a complete system. Context engineering eliminates these gaps systematically, ensuring the AI always has what it needs to make intelligent decisions and deliver consistent results in real-world applications. The MCP serves as a critical foundation in context engineering, acting as a standardized intermediary between diverse data sources and AI models to deliver structured, actionable context for intelligent applications. Within context engineering, MCP enables dynamic context elicitation: it fetches, assembles, and secures relevant information tailored to the AI model’s current intent or task, vastly improving response relevance and grounding output in real, up-to-date enterprise knowledge. The SingleStore MCP server authenticates with enterprise databases, manages user-specific sessions, enforces access control, and provides seamless, context-rich interactions for both operational and analytical tasks—making it a flagship implementation of context engineering in modern enterprise AI. ### What is context engineering in AI? ### How does context engineering improve AI reliability? ### How does SingleStore support context engineering? ### How can developers build context-aware AI workflows with SingleStore?",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://miro.medium.com/v2/resize:fit:1400/1*VpQWfCZf3qfGLMILoH_DqA.png",
+            "type": "image",
+            "title": "A diagram illustrating the process of context engineering with prompt instructio",
+            "one_liner": "A diagram illustrating the process of context engineering with prompt instructions, data, chat history, and retrieved do",
+            "summary_200": "A diagram illustrating the process of context engineering with prompt instructions, data, chat history, and retrieved documents feeding into an LLM to produce a targeted output.",
+            "full_text": "A diagram illustrating the process of context engineering with prompt instructions, data, chat history, and retrieved documents feeding into an LLM to produce a targeted output.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://weaviate.io/assets/images/hero-a554396e53e1652ca3ac0bd1fff0aa7d.png",
+            "type": "image",
+            "title": "The image illustrates a framework for context engineering in AI agents, highligh",
+            "one_liner": "The image illustrates a framework for context engineering in AI agents, highlighting components such as system prompts, ",
+            "summary_200": "The image illustrates a framework for context engineering in AI agents, highlighting components such as system prompts, user messages, document retrieval, tools, memory files, and message history, all organized within a context window.",
+            "full_text": "The image illustrates a framework for context engineering in AI agents, highlighting components such as system prompts, user messages, document retrieval, tools, memory files, and message history, all organized within a context window.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://i.ytimg.com/vi/4GiqzUHD5AA/maxresdefault.jpg",
+            "type": "image",
+            "title": "The image illustrates four types of context engineering for AI language model ag",
+            "one_liner": "The image illustrates four types of context engineering for AI language model agents, including write, select, compress,",
+            "summary_200": "The image illustrates four types of context engineering for AI language model agents, including write, select, compress, and isolate contexts, with visual icons and color-coded sections explaining their functions and processes.",
+            "full_text": "The image illustrates four types of context engineering for AI language model agents, including write, select, compress, and isolate contexts, with visual icons and color-coded sections explaining their functions and processes.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://miro.medium.com/1*FdZA2oXP_DEeekmVL-Bfgg.png",
+            "type": "image",
+            "title": "A step-by-step diagram illustrates how Retrieval-Augmented Generation (RAG) comb",
+            "one_liner": "A step-by-step diagram illustrates how Retrieval-Augmented Generation (RAG) combines a large language model, a vector da",
+            "summary_200": "A step-by-step diagram illustrates how Retrieval-Augmented Generation (RAG) combines a large language model, a vector database, and a librarian to fetch and generate accurate answers from a library of updated information.",
+            "full_text": "A step-by-step diagram illustrates how Retrieval-Augmented Generation (RAG) combines a large language model, a vector database, and a librarian to fetch and generate accurate answers from a library of updated information.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://launchdarkly.com/blog/llm-rag-tutorial/",
+            "type": "page",
+            "title": "LLM RAG Tutorial: Examples and Best Practices | LaunchDarkly",
+            "one_liner": "This tutorial explains Retrieval Augmented Generation (RAG) and its role in enhancing LLM knowledge with external data.",
+            "summary_200": "This article introduces Retrieval Augmented Generation (RAG) as a method to improve Large Language Model (LLM) responses by incorporating external, up-to-date, or organization-specific information into prompts. It explains that LLMs are limited by their training data, and RAG overcomes this by retrieving relevant data chunks using vector similarity based on a user's query. This retrieved context is then fed to the LLM, enabling it to generate more accurate and informed answers. The tutorial focuses on building a reliable retrieval pipeline, making it a valuable resource for understanding how to augment LLM knowledge beyond their initial training datasets.",
+            "full_text": "# LLM RAG Tutorial: How to Build a Reliable Retrieval Pipeline. **Retrieval Augmented Generation (RAG)** is a method that enhances the knowledge of Large Language Models (LLMs) by integrating contextual information into a prompt before the LLM generates a response. By default, LLMs can only generate responses based on the dataset used for their training. RAG is used to provide information that became available after the cut-off date for the training of the LLM and to add organization-specific knowledge. | Retrieval Augmented Generation (RAG) | Integrates information from external data sources into the input prompt, allowing LLMs to answer queries that require information not available in their training process. | Retrieval | Based on the input query, relevant chunks are retrieved using vector similarity, providing context for the LLM to generate answers. Based on the input query, relevant chunks are retrieved using vector similarity, providing context for the LLM to generate answers.",
+            "passed": true,
+            "gate_reason": ""
+          }
+        ]
+      },
+      "metadata": {
+        "expected_concept": "Context Engineering",
+        "sequence": 9,
+        "injected_irrelevant_count": 2,
+        "injected_from": "Retrieval-Augmented Generation (RAG)",
+        "notes": "Injected 2 RAG resources at end of candidates list. Reranker should drop them."
+      }
+    },
+    {
+      "id": "hrk_rag",
+      "description": "HR manager (Japanese), AI course — RAG (M11, seq 11). Tests retrieval-augmented generation with HR knowledge base. Hard: abstract pipeline concept for a non-technical learner.",
+      "input": {
+        "profile": {
+          "name": "HRK",
+          "language_prompt": "Write all content in Japanese, her native language. Retain English technical terms in their original form, immediately followed by a Japanese gloss in parentheses. Avoid overly formal academic register.",
+          "background": "HR manager with 8 years experience at a multinational corporation, no technical background",
+          "domain": "human resources, talent management, employment law, corporate training",
+          "course_topic": "AI for professional use (tokens, prompts, transformers, context engineering, tool use, RAG, chunking, context window, CoT, meta prompting, hallucinations, temperature, long running agents, agent memory, plan-implement-verify, etc...)",
+          "vfs_domain_assets": [
+            "employee_profiles",
+            "job_descriptions",
+            "performance_reviews"
+          ],
+          "domain_agents": [
+            {
+              "id": "sick_days_db",
+              "description": "Records employee sick days",
+              "tools": [
+                "read_sick_days",
+                "add_sick_day",
+                "remove_sick_day"
+              ],
+              "params": [
+                {
+                  "name": "employee_id",
+                  "description": "Employee identifier"
+                },
+                {
+                  "name": "date",
+                  "description": "Date of the sick day to add or remove, YYYY-MM-DD, only for adding or removing"
+                }
+              ]
+            },
+            {
+              "id": "pay_database",
+              "description": "retrieves employee pay history  ",
+              "tools": [
+                "read_pay_history"
+              ],
+              "params": [
+                {
+                  "name": "employee_id",
+                  "description": "Employee identifier"
+                }
+              ]
+            }
+          ]
+        },
+        "module": {
+          "id": "M11",
+          "title": "AIの知識拡張：RAG",
+          "description": "外部知識ベースから関連情報を検索し、それを活用して回答を生成するRAG（Retrieval-Augmented Generation）を導入します。",
+          "concept": "Retrieval-Augmented Generation (RAG)",
+          "sequence": 11
+        },
+        "concept": {
+          "name": "Retrieval-Augmented Generation (RAG)",
+          "description": "A technique that enhances AI responses by first retrieving relevant information from an external knowledge base (like company documents) and then using that information to generate the answer.",
+          "domain_examples": [
+            "enabling an AI chatbot to answer employee questions about specific benefits by first retrieving details from the benefits portal",
+            "using RAG to ensure AI-generated responses about company policies are based on the official, up-to-date documents",
+            "allowing an AI to reference specific clauses from employment contracts when answering legal queries"
+          ],
+          "domain_exercises": [
+            "set up a system to retrieve relevant sections of the employee handbook before asking the AI to answer a question about vacation policy",
+            "compare an AI's answer about a complex HR issue with and without RAG, using internal HR documents as the knowledge base"
+          ],
+          "tags": [
+            "knowledge base",
+            "retrieval",
+            "generation",
+            "accuracy"
+          ],
+          "references": [],
+          "prerequisite_concepts": [
+            "Chunking",
+            "Prompt"
+          ]
+        },
+        "alignment_rows": [
+          {
+            "concept": "Agent Memory",
+            "means": [
+              "Read source on agent memory mechanisms (エージェントメモリメカニズムに関する資料を読む)",
+              "Compare agents with and without memory in multi-turn conversations (マルチターンの会話でメモリを持つエージェントと持たないエージェントを比較する)",
+              "Guided exercise: Configure an agent to recall previous interaction details during a simulated performance review (シミュレートされたパフォーマンスレビュー中に以前の対話の詳細を思い出すようにエージェントを設定するガイド付き演習)"
+            ],
+            "learner_action": "パフォーマンスレビュー中に以前の対話の詳細を思い出すようにエージェントを設定する",
+            "outcome": "AIエージェントが過去の情報を記憶、想起、活用して、より一貫性のある対話を維持できる能力を説明できる"
+          },
+          {
+            "concept": "Chain-of-Thought (CoT) Prompting",
+            "means": [
+              "Read source on CoT prompting (CoTプロンプティングに関する資料を読む)",
+              "Compare standard prompts vs. CoT prompts for problem-solving (問題解決のための標準プロンプトとCoTプロンプトを比較する)",
+              "Guided exercise: Apply CoT prompting to a complex HR policy interpretation task (複雑な人事ポリシー解釈タスクにCoTプロンプティングを適用するガイド付き演習)"
+            ],
+            "learner_action": "複雑な人事ポリシー解釈タスクにCoTプロンプティングを適用する",
+            "outcome": "複雑な問題を解決するために、段階的な推論を促すCoTプロンプトを作成できる"
+          },
+          {
+            "concept": "Chunking",
+            "means": [
+              "Read source on text chunking strategies (テキストチャンキング戦略に関する資料を読む)",
+              "CCQ on optimal chunk size for different tasks (異なるタスクに対する最適なチャンクサイズに関する理解度確認クイズ)",
+              "Free exercise: Chunk a long HR policy document for analysis using the chunking tool (チャンキングツールを使用して分析のために長い人事ポリシー文書をチャンク化する自由演習)"
+            ],
+            "learner_action": "長い人事ポリシー文書を分析のためにチャンク化する",
+            "outcome": "大量のテキストデータを管理可能なチャンクに効果的に分割できる"
+          },
+          {
+            "concept": "Context Engineering",
+            "means": [
+              "Read source on context engineering principles (コンテキストエンジニアリングの原則に関する資料を読む)",
+              "Analyze case studies of effective context engineering in HR AI applications (人事AIアプリケーションにおける効果的なコンテキストエンジニアリングのケーススタディを分析する)",
+              "Guided exercise: Design and refine prompts with relevant data for employee onboarding scenario using sensor_agent (sensor_agentを使用して従業員のオンボーディングシナリオのための関連データでプロンプトを設計および改良するガイド付き演習)"
+            ],
+            "learner_action": "従業員のオンボーディングシナリオのためのプロンプトを設計および改良する",
+            "outcome": "AIモデルのパフォーマンスを向上させるために、プロンプトとデータ入力を効果的に構造化およびフォーマットできる"
+          },
+          {
+            "concept": "Context Window",
+            "means": [
+              "Read source on context window limitations (コンテキストウィンドウの制限に関する資料を読む)",
+              "CCQ on token limits and their impact (トークン制限とその影響に関する理解度確認クイズ)",
+              "Exercise: Experiment with input length to observe context window effects (コンテキストウィンドウの効果を観察するために、入力長の実験を行う)"
+            ],
+            "learner_action": "入力長を変更してコンテキストウィンドウの効果を観察する",
+            "outcome": "AIモデルのコンテキストウィンドウの制限を理解し、それが応答にどのように影響するかを説明できる"
+          },
+          {
+            "concept": "Hallucinations",
+            "means": [
+              "Read source on AI hallucinations (AIハルシネーションに関する資料を読む)",
+              "Analyze examples of AI-generated hallucinations in HR contexts (人事の文脈におけるAI生成ハルシネーションの例を分析する)",
+              "Guided exercise: Identify potential hallucinations in AI responses using fact-checking (事実確認を使用してAI応答における潜在的なハルシネーションを特定するガイド付き演習)"
+            ],
+            "learner_action": "AI応答における潜在的なハルシネーションを特定する",
+            "outcome": "AIハルシネーションを認識し、その原因と潜在的な影響を説明できる"
+          },
+          {
+            "concept": "Long-Running Agents",
+            "means": [
+              "Read source on long-running agents (長期実行エージェントに関する資料を読む)",
+              "Analyze scenarios where long-running agents are beneficial in HR (人事における長期実行エージェントが有益なシナリオを分析する)",
+              "Guided exercise: Set up a simple long-running agent to monitor employee training completion over a week (1週間にわたる従業員のトレーニング完了を監視するために、簡単な長期実行エージェントを設定するガイド付き演習)"
+            ],
+            "learner_action": "従業員のトレーニング完了を監視するために長期実行エージェントを設定する",
+            "outcome": "複数のステップや対話にわたるタスクを実行できる長期実行エージェントの概念を理解し、その利点を説明できる"
+          },
+          {
+            "concept": "Meta Prompting",
+            "means": [
+              "Read source on meta-prompting techniques (メタプロンプティング技術に関する資料を読む)",
+              "Interactive exercise: Use an AI agent to generate prompts for specific HR tasks (特定のHRタスクのプロンプトを生成するためにAIエージェントを使用するインタラクティブ演習)",
+              "Guided exercise: Refine AI-generated prompts for better performance in talent acquisition using prompt engineering principles (人材獲得におけるパフォーマンス向上のためにAI生成プロンプトを改良するガイド付き演習)"
+            ],
+            "learner_action": "人材獲得のためのAI生成プロンプトを改良する",
+            "outcome": "プロンプトエンジニアリングプロセスを支援するためにメタプロンプティングを活用できる"
+          },
+          {
+            "concept": "Plan-Implement-Verify (PIV) Loop",
+            "means": [
+              "Read source on the PIV framework (PIVフレームワークに関する資料を読む)",
+              "Analyze case studies of autonomous agents using PIV (PIVを使用した自律エージェントのケーススタディを分析する)",
+              "Design exercise: Outline a PIV loop for an AI agent to automate employee onboarding process (従業員のオンボーディングプロセスを自動化するためにAIエージェントのPIVループの概要を説明する設計演習)"
+            ],
+            "learner_action": "従業員のオンボーディングプロセスを自動化するためのPIVループを設計する",
+            "outcome": "AIエージェントが自律的にタスクを実行するためのPIVフレームワークを設計および説明できる"
+          },
+          {
+            "concept": "Prompt",
+            "means": [
+              "Read source on prompt engineering basics (プロンプトエンジニアリングの基本に関する資料を読む)",
+              "Interactive exercise: Write prompts for different HR scenarios (異なる人事シナリオに対応するプロンプトを作成するインタラクティブ演習)",
+              "Critique example prompts for clarity and effectiveness (明確さと効果性のためにプロンプトの例を評価する)"
+            ],
+            "learner_action": "人事シナリオに基づいた効果的なプロンプトを作成する",
+            "outcome": "明確で効果的なAIプロンプトを作成し、AIの応答をガイドできる"
+          },
+          {
+            "concept": "Retrieval-Augmented Generation (RAG)",
+            "means": [
+              "Read source on RAG principles and benefits (RAGの原則と利点に関する資料を読む)",
+              "Demonstration: Use RAG to answer questions based on a provided HR knowledge base (提供された人事ナレッジベースに基づいて質問に回答するためにRAGを使用するデモンストレーション)",
+              "Free exercise: Build a RAG pipeline to retrieve information from employee handbooks using list_files and read_file (list_filesおよびread_fileを使用して従業員ハンドブックから情報を取得するためにRAGパイプラインを構築する自由演習)"
+            ],
+            "learner_action": "従業員ハンドブックから情報を取得するためにRAGパイプラインを構築する",
+            "outcome": "外部データソースを活用して、より正確で情報に基づいたAI応答を生成するためにRAGを実装できる"
+          },
+          {
+            "concept": "Temperature",
+            "means": [
+              "Read source on the temperature parameter (温度パラメータに関する資料を読む)",
+              "Interactive exercise: Adjust temperature and observe changes in AI output for creative writing tasks (クリエイティブライティングタスクのAI出力の変化を観察するために、温度を調整するインタラクティブ演習)",
+              "Compare AI responses generated with different temperature settings (異なる温度設定で生成されたAI応答を比較する)"
+            ],
+            "learner_action": "温度設定を変更してAI応答の創造性を調整する",
+            "outcome": "温度パラメータを調整して、AIの応答の創造性と一貫性を制御できる"
+          },
+          {
+            "concept": "Tokens",
+            "means": [
+              "Read source on tokenisation (トークン化に関する資料を読む)",
+              "CCQ on token boundaries (トークン境界に関する理解度確認クイズ)",
+              "Exercise: Count tokens in HR policy documents using a tokenizer tool (トークナイザーツールを使用して人事ポリシー文書のトークン数を数える演習)"
+            ],
+            "learner_action": "HRポリシー文書のトークン数を正確に数える",
+            "outcome": "トークン化の基本を理解し、HR関連文書におけるトークン数を推定できる"
+          },
+          {
+            "concept": "Tool Use",
+            "means": [
+              "Read source on AI tool integration (AIツール統合に関する資料を読む)",
+              "Demonstration: Use sick_days_db agent to query employee absence data (従業員の欠勤データを照会するためにsick_days_dbエージェントを使用するデモンストレーション)",
+              "Guided exercise: Use pay_database agent to retrieve employee pay history (従業員の給与履歴を取得するためにpay_databaseエージェントを使用するガイド付き演習)"
+            ],
+            "learner_action": "pay_databaseエージェントを使用して従業員の給与履歴を取得する",
+            "outcome": "AIモデルが外部ツール（データベースなど）と連携して、特定のデータやアクションを実行できる"
+          },
+          {
+            "concept": "Transformers",
+            "means": [
+              "Read source on Transformer architecture (トランスフォーマーアーキテクチャに関する資料を読む)",
+              "Watch video explaining attention mechanisms (注意メカニズムを解説するビデオを視聴する)",
+              "Guided exercise: Analyze a simple sentence's attention weights with a visualization tool (可視化ツールを使用して簡単な文の注意の重みを分析するガイド付き演習)"
+            ],
+            "learner_action": "簡単な文の注意の重みを分析する",
+            "outcome": "トランスフォーマーアーキテクチャの基本と注意メカニズムの役割を説明できる"
+          }
+        ],
+        "resource_candidates": [
+          {
+            "url": "https://miro.medium.com/1*FdZA2oXP_DEeekmVL-Bfgg.png",
+            "type": "image",
+            "title": "A step-by-step diagram illustrates how Retrieval-Augmented Generation (RAG) comb",
+            "one_liner": "A step-by-step diagram illustrates how Retrieval-Augmented Generation (RAG) combines a large language model, a vector da",
+            "summary_200": "A step-by-step diagram illustrates how Retrieval-Augmented Generation (RAG) combines a large language model, a vector database, and a librarian to fetch and generate accurate answers from a library of updated information.",
+            "full_text": "A step-by-step diagram illustrates how Retrieval-Augmented Generation (RAG) combines a large language model, a vector database, and a librarian to fetch and generate accurate answers from a library of updated information.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://obot.ai/wp-content/uploads/2024/11/RAG_1200_x_800px_c15f070854.png",
+            "type": "image",
+            "title": "The diagram illustrates the retrieval-augmented generation workflow, showing how",
+            "one_liner": "The diagram illustrates the retrieval-augmented generation workflow, showing how a prompt and query are processed to sea",
+            "summary_200": "The diagram illustrates the retrieval-augmented generation workflow, showing how a prompt and query are processed to search relevant information from knowledge sources, generate an enhanced context, and produce a final response using an LLM endpoint.",
+            "full_text": "The diagram illustrates the retrieval-augmented generation workflow, showing how a prompt and query are processed to search relevant information from knowledge sources, generate an enhanced context, and produce a final response using an LLM endpoint.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://launchdarkly.com/blog/llm-rag-tutorial/",
+            "type": "page",
+            "title": "LLM RAG Tutorial: Examples and Best Practices | LaunchDarkly",
+            "one_liner": "This tutorial explains Retrieval Augmented Generation (RAG) and its role in enhancing LLM knowledge with external data.",
+            "summary_200": "This article introduces Retrieval Augmented Generation (RAG) as a method to improve Large Language Model (LLM) responses by incorporating external, up-to-date, or organization-specific information into prompts. It explains that LLMs are limited by their training data, and RAG overcomes this by retrieving relevant data chunks using vector similarity based on a user's query. This retrieved context is then fed to the LLM, enabling it to generate more accurate and informed answers. The tutorial focuses on building a reliable retrieval pipeline, making it a valuable resource for understanding how to augment LLM knowledge beyond their initial training datasets.",
+            "full_text": "# LLM RAG Tutorial: How to Build a Reliable Retrieval Pipeline. **Retrieval Augmented Generation (RAG)** is a method that enhances the knowledge of Large Language Models (LLMs) by integrating contextual information into a prompt before the LLM generates a response. By default, LLMs can only generate responses based on the dataset used for their training. RAG is used to provide information that became available after the cut-off date for the training of the LLM and to add organization-specific knowledge. | Retrieval Augmented Generation (RAG) | Integrates information from external data sources into the input prompt, allowing LLMs to answer queries that require information not available in their training process. | Retrieval | Based on the input query, relevant chunks are retrieved using vector similarity, providing context for the LLM to generate answers. Based on the input query, relevant chunks are retrieved using vector similarity, providing context for the LLM to generate answers.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://cdn.educba.com/academy/wp-content/uploads/2024/12/Retrieval-Augmented-Generation-RAG.png",
+            "type": "image",
+            "title": "The diagram illustrates the process of Retrieval Augmented Generation (RAG), sho",
+            "one_liner": "The diagram illustrates the process of Retrieval Augmented Generation (RAG), showing a user submitting a prompt that tri",
+            "summary_200": "The diagram illustrates the process of Retrieval Augmented Generation (RAG), showing a user submitting a prompt that triggers data retrieval from large data sources, which then informs a generator to produce a response.",
+            "full_text": "The diagram illustrates the process of Retrieval Augmented Generation (RAG), showing a user submitting a prompt that triggers data retrieval from large data sources, which then informs a generator to produce a response.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.youtube.com/watch?v=T-D1OfcDW1M",
+            "type": "video",
+            "title": "What is Retrieval-Augmented Generation (RAG)?",
+            "one_liner": "This video explains Retrieval-Augmented Generation (RAG) as a method to improve LLM accuracy and timeliness by retrieving relevant information from a content store before generating a response.",
+            "summary_200": "The video introduces Retrieval-Augmented Generation (RAG) as a framework to enhance Large Language Models (LLMs). It highlights common LLM challenges: providing outdated information and lacking verifiable sources, akin to a personal anecdote about moons in the solar system. RAG addresses these by first retrieving relevant information from an external content store (like the internet or internal documents) before the LLM generates a response. This grounding in external data helps prevent hallucinations and ensures more accurate, up-to-date answers. The explanation is accessible and relevant for professionals seeking to understand how to make LLMs more reliable for business applications.",
+            "full_text": "0.1s: Large language models. They are everywhere.\n2.6s: They get some things amazingly right\n5.3s: and other things very interestingly wrong.\n7.8s: My name is Marina Danilevsky.\n9.6s: I am a Senior Research Scientist here at IBM Research.\n12.3s: And I want to tell you about a framework to help large language models\n16.5s: be more accurate and more up to date:\n18.6s: Retrieval-Augmented Generation, or RAG.\n22.7s: Let's just talk about the \"Generation\" part for a minute.\n24.8s: So forget the \"Retrieval-Augmented\".\n26.8s: So the generation, this refers to large language models, or LLMs,\n31.1s: that generate text in response to a user query, referred to as a prompt.\n36.0s: These models can have some undesirable behavior.\n38.3s: I want to tell you an anecdote to illustrate this.\n41.3s: So my kids, they recently asked me this question:\n44.4s: \"In our solar system, what planet has the most moons?\"\n48.7s: And my response was, “Oh, that's really great that you're asking this question. I loved space when I was your age.”\n55.7s: Of course, that was like 30 years ago.\n58.1s: But I know this! I read an article\n60.9s: and the article said that it was Jupiter and 88 moons. So that's the answer.\n66.2s: Now, actually, there's a couple of things wrong with my answer.\n70.4s: First of all, I have no source to support what I'm saying.\n74.0s: So even though I confidently said “I read an article, I know the answer!”, I'm not sourcing it.\n78.2s: I'm giving the answer off the top of my head.\n80.6s: And also, I actually haven't kept up with this for awhile, and my answer is out of date.\n86.1s: So we have two problems here. One is no source. And the second problem is that I am out of date.  \n95.4s: And these, in fact, are two behaviors that are often observed as problematic\n101.9s: when interacting with large language models. They’re LLM challenges.\n106.3s: Now, what would have happened if I'd taken a beat and first gone\n110.5s: and looked up the answer on a reputable source like NASA?\n115.4s: Well, then I would have been able to say, “Ah, okay! So the answer is Saturn with 146 moons.”\n123.3s: And in fact, this keeps changing because scientists keep on discovering more and more moons.\n128.1s: So I have now grounded my answer in something more \nbelievable.\n131.1s: I have not hallucinated or made up an answer.\n133.1s: Oh, by the way, I didn't leak personal information about how long ago it's been since I was obsessed with space.\n138.8s: All right, so what does this have to do with large language models?\n142.1s: Well, how would a large language model have answered this question?\n146.5s: So let's say that I have a user asking this question about moons.\n151.8s: A large language model would confidently say,\n157.9s: OK, I have been trained and from what I know in my parameters during my training, the answer is Jupiter.\n166.7s: The answer is wrong. But, you know, we don't know.\n170.2s: The large language model is very confident in what it answered.\n172.9s: Now, what happens when you add this retrieval augmented part here?\n177.7s: What does that mean?\n179.2s: That means that now, instead of just relying on what the LLM knows,\n182.9s: we are adding a content store.\n185.6s: This could be open like the internet.\n187.8s: This can be closed like some collection of documents, collection of policies, whatever.\n194.1s: The point, though, now is that the LLM first goes and talks\n197.8s: to the content store and says, “Hey, can you retrieve for me\n202.8s: information that is relevant to what the user's query was?”\n205.8s: And now, with this retrieval-augmented answer, it's not Jupiter anymore.\n211.9s: We know that it is Saturn. What does this look like?\n215.6s: Well, first user prompts the LLM with their question.\n226.5s: They say, this is what my question was.\n228.4s: And originally, if we're just talking to a generative model,\n232.3s: the generative model says, “Oh, okay, I know the response. Here it is. Here's my response.”  \n237.6s: But now in the RAG framework,\n240.3s: the generative model actually has an instruction that says, \"No, no, no.\"\n244.3s: \"First, go and retrieve relevant content.\"\n248.7s: \"Combine that with the user's question and only then generate the answer.\"\n253.5s: So the prompt now has three parts:\n257.7s: the instruction to pay attention to, the retrieved content, together with the user's question.\n263.3s: Now give a response. And in fact, now you can give evidence for why your response was what it was.  \n270.0s: So now hopefully you can see, how does RAG help the two LLM challenges that I had mentioned before?  \n275.9s: So first of all, I'll start with the out of date part.\n278.6s: Now, instead of having to retrain your model, if new information comes up, like,\n283.2s: hey, we found some more moons-- now to Jupiter again, maybe it'll be Saturn again in the future.\n288.2s: All you have to do is you augment your data store with new information, update information.\n293.2s: So now the next time that a user comes and asks the question, we're ready.\n297.7s: We just go ahead and retrieve the most up to date information.\n300.3s: The second problem, source.\n302.3s: Well, the large language model is now being instructed to pay attention\n307.4s: to primary source data before giving its response.\n311.0s: And in fact, now being able to give evidence.\n313.7s: This makes it less likely to hallucinate or to leak data\n317.4s: because it is less likely to rely only on information that it learned during training.\n321.8s: It also allows us to get the model to have a behavior that can be very positive,\n326.6s: which is knowing when to say, “I don't know.”\n329.4s: If the user's question cannot be reliably answered based on your data store,\n335.4s: the model should say, \"I don't know,\" instead of making up something that is believable and may mislead the user.\n341.9s: This can have a negative effect as well though, because if the retriever is not sufficiently good\n347.6s: to give the large language model the best, most high-quality grounding information,\n353.1s: then maybe the user's query that is answerable doesn't get an answer.\n357.3s: So this is actually why lots of folks, including many of us here at IBM,\n361.5s: are working the problem on both sides.\n363.6s: We are both working to improve the retriever\n366.8s: to give the large language model the best quality data on which to ground its response,\n372.9s: and also the generative part so that the LLM can give the richest, best response finally to the user\n379.2s: when it generates the answer.\n381.1s: Thank you for learning more about RAG and like and subscribe to the channel.\n385.7s: Thank you.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.datacamp.com/blog/what-is-retrieval-augmented-generation-rag",
+            "type": "page",
+            "title": "What is Retrieval Augmented Generation (RAG)? | DataCamp",
+            "one_liner": "Explains Retrieval Augmented Generation (RAG) as a method to enhance LLMs by integrating external data sources for more accurate and domain-specific responses.",
+            "summary_200": "This article introduces Retrieval Augmented Generation (RAG), a technique that improves Large Language Models (LLMs) by connecting them to external data sources like databases and documentation. RAG addresses LLM limitations by enabling access to up-to-date, specific information, leading to more nuanced and accurate AI outputs. The process involves data collection, chunking, creating document embeddings, handling user queries, and finally, generating responses using an LLM. It highlights RAG's role in bridging the gap between an LLM's general knowledge and specific, proprietary data, making it a valuable tool for professional applications.",
+            "full_text": "Learn how Retrieval Augmented Generation (RAG) enhances large language models by integrating external data sources. Retrieval Augmented Generation (RAG) is a technique that enhances LLMs by integrating them with external data sources. RAG addresses these issues by allowing models to retrieve up-to-date and domain-specific information from structured and unstructured data sources, such as databases, documentation, and APIs. Integrate external data with LLMs using Retrieval Augmented Generation (RAG) and LangChain. RAG effectively bridges these gaps by providing you with a way to integrate the general knowledge base of LLMs with the ability to access specific information, such as the data present in your product database and user manuals. RAG is a technique that combines the capabilities of pre-trained large language models (LLMs) with external data sources, allowing for more nuanced and accurate AI responses. RAG involves several steps: data collection, data chunking, document embeddings, handling user queries, and generating responses using an LLM.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://machine-learning-made-simple.medium.com/an-overview-of-how-to-do-retrieval-augmented-generation-3075292c0bed",
+            "type": "page",
+            "title": "An overview of how to Do Retrieval Augmented Generation - Devansh",
+            "one_liner": "This article explains Retrieval Augmented Generation (RAG), a method for improving LLM responses by grounding them in external knowledge bases, and its benefits for professional applications.",
+            "summary_200": "This article introduces Retrieval Augmented Generation (RAG), a technique that enhances Large Language Models (LLMs) by enabling them to access and utilize external knowledge bases. RAG addresses limitations of traditional search (information fragmentation) and standalone LLMs (unreliability, outdated information) by retrieving relevant data and feeding it to an LLM along with the user's query. This process leads to more accurate, factual, and contextually relevant responses. The author highlights RAG's potential to reduce costs and improve efficiency in professional fields such as law and biotech, where specialized knowledge is crucial. The article emphasizes that while RAG can be more expensive than older methods, its benefits in generating business value are significant, especially with well-designed systems.",
+            "full_text": "An overview of how to Do Retrieval Augmented Generation\nRAG Part 1- Understanding the best practices and ideas for LLM-enabled RAG systems.\nTwo announcements before we begin. Firstly, I’ve heard some interesting things about the Church of Scientology, so I’m interested in learning more. If any of you are Scientologists (especially in NYC), shoot me a message to say hi. Secondly, I’m looking for people who are interested in working with me on breaking surveillance systems and adversarial perturbation of deep learning models (especially multi-modal models). This is key to preventing the utilization of AI in unsafe use cases. I’ll post more about some research we’re doing soon and I would love to involve members of our little cult. If that interests you, message me.\nExecutive Highlights (TL;DR of the article)\nA very special shoutout to Jean David Ruvini and Cameron Wolfe for sharing constantly sharing great insight on NLP and LLMs.\nRetrieval Augmented Generation involves using AI to search a pre-defined knowledge base to answer user queries.\nRAG stores and indexes data to make it searchable. When you ask a question, RAG searches its indexed data, retrieves the most relevant information (using the retriever), and feeds it into an LLM (called a generator) along with your query. This allows the model to generate more accurate and informed responses grounded in factual evidence. If you wanted to get real fancy, you could also use Reader models which specialize in understanding and extracting key information from retrieved documents, potentially leading to even more precise and relevant answers and/or better ranking of the contexts fed to the generator.\nRAG aims to solve the issues with the two dominant paradigms of information extraction-\n- Traditional Search often does not give you exactly what information you want, in the exact way you want it. We might have to read through multiple sources to find our needles in the haystack, do some work to put the pieces together ourselves, and end up having to do some thinking for ourselves (ew). This is slow, expensive, and not fun. RAG speeds this up by having the AI find relevant contexts and aggregate them.\n- LLMs can speed up processes, but their outputs can be unreliable, outdated, or refer to sources that you don’t like. By constraining an LLM to contexts that you approve, you can handle all of these issues. It also allows you to avoid expensive retraining costs since you no longer have to spend millions embedding new knowledge directly into the LLM. Instead that cost is replaced by the cost of having to index/reindex data into your data store, which is generally cheaper. The cost delta between LLM-native search and ‘traditional’ Transformer-enabled search (which is the V0 of RAG) goes up when we consider the inference costs, which are significantly higher with LLMs than traditional search-\nWhile modern RAG (especially generator-heavy setups) are more expensive than V0, the general principle is still useful to keep in mind. While we are on the discussion of costs for RAG, one thing to keep in mind is that your costs will depend very heavily on your design, and the variance between a well-designed system and a poorly designed one is night and day.\nDespite this, RAG has a lot of potential, especially in inaccessible professional domains (legal, biotech, law etc) where the high cost of professionals makes any reduction in work hours extremely valuable. The complete impacts of RAG are summarized below-\nAssuming we can handle the possible negative outcomes from RAG (I’m optimistic), RAG will be a massive benefit. That’s why it is time for our chocolate milk cult to do a deep dive into it. I will be combining multiple research papers, experiences from different people (including my own from the last 2.5 years) building successful RAG systems, and my insight into the workings of Machine Learning to give you a guide on how to build RAG systems that actually generate business value.\nGiven how comprehensive this topic can be, I will split it into a series (similar to the one we just did on Deepfakes). Today’s piece will cover the overview of the general principles, which will then form the basis of our other explorations into more advanced/specific topics (Knowledge Intensive RAG, Multi-Modal RAG, GraphRAG, AgenticRAG, and much more). To do so, we will look at the excellent “Searching for Best Practices in Retrieval-Augmented Generation” and other good publications in the space.\nGiven the nature of the source, we will revert from the usual tl;dr and then elaborate format, to instead discuss everything together. The rest of this article will be a discussion of the engineering of RAG systems, so if you’re not interested in the technical details, you can click off here. Otherwise let’s dig into the various stages that go into a Retrieval Augmented Generation System, and how we can design them to meet our needs.\nPS: While this will refer to mostly text, the principles can be extended to MultiModal Data fairly easily.\nIf you like this article, please consider becoming a premium subscriber to AI Made Simple so I can spend more time researching and sharing information on truly important topics. We have a pay-what-you-can model, which lets you support my efforts to bring high-quality AI Education to everyone for less than the price of a cup of coffee.\nI provide various consulting and advisory services. If you‘d like to explore how we can work together, reach out to me through any of my socials over here or reply to this email.\nThe RAG Workflow\nA typical RAG system into various steps. Let’s look at the steps, why they matter, and what might be the best solution.\nQuery Classification: Decides if retrieval is needed for a given query. This helps keep the costs down, by minimizing the hits to the database and handling easier queries with the generator itself.\nThey find that a BERT-based classifier and achieve high accuracy (over 95%) in determining retrieval needs.\nThis is cool, but I think this approach can be extended a lot more, and will be very dependent on your design. For example, if you decided to use a very wimpy generator- which is fine if you have strong retrievers and readers and want to prioritize something that sticks to the chunks they pull out- classifying whether you need to retrieve something is irrelevant. On the other hand, when building our Sales Agents at Clientell, our clients often had questions that relied on processing the data (“add up sales performances for this quarter”). Instead of trying to use a heavy generator you might use a more specialized agent. Here, you’d use a query classifier as an orchestrator, routing queries to the relevant specialized agent (if you go this route, you might also need to learn how to chain commands together, which is a nightmare)-\nThis is why knowing your customer is the most important thing. It will help you stick to the high-value additions and avoid anything that adds complexity without business value.\nIn general, BERT or other encoder-heavy models will do a lot of good for you when it comes to query classification. Because they tend to be stacked with auto-encoders and are often trained with bi-directional masking (you mask a token, look at both contexts in front and behind the masked token, and then try to predict what the masked token is), you tend to get a more robust understanding of the language-\nThis is why BERT-based language models often beat up SOTA LLMs in many domain-specific information retrieval and language understanding challenges, even when they are smaller-\nWhen considering the standard 12 layer of BERT, our experiments show that (Chat)GPT achieves comparable performance to BERT (although slightly lower) in regard to detecting longterm changes, but performs significantly worse in regard to recognizing short-term changes. We find that BERT’s contextualized embeddings consistently provide a more effective and robust solution for capturing both short- and",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag",
+            "type": "page",
+            "title": "RAG Tutorial: A Beginner's Guide to Retrieval Augmented Generation",
+            "one_liner": "A beginner's guide to Retrieval Augmented Generation (RAG), explaining its purpose, mechanics, benefits, and applications.",
+            "summary_200": "This article serves as a beginner's guide to Retrieval Augmented Generation (RAG), a technique that enhances Large Language Models (LLMs) by grounding their responses in external data. It defines RAG, explains its purpose in enabling LLMs to access up-to-date or proprietary information, and details its key concepts. The guide covers how RAG works, its advantages over traditional methods like fine-tuning, and showcases real-time use case examples and applications. It also touches upon using RAG with tools like LangChain and integrating it with vector databases like SingleStoreDB. This resource is valuable for professionals seeking to understand how AI can leverage external data for more accurate and relevant outputs.",
+            "full_text": "## [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#what-is-retrieval-augmented-generation-rag)What is Retrieval Augmented Generation (RAG)? ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#definition-and-purpose-of-rag)Definition and purpose of RAG. ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#how-rag-enables-access-to-external-data)How RAG enables access to external data. ## [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#key-concepts-in-rag)Key concepts in RAG. ## [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#rag-in-action)RAG in action. ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#advantages-of-retrieval-augmented-generation)**Advantages of Retrieval Augmented Generation**. ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#retrieval-augmented-generation-rag-applications)Retrieval Augmented Generation (RAG) applications. ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#rag-real-time-use-case-example)RAG real-time use case example. ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#rag-using-lang-chain)RAG using LangChain. ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#fine-tuning-vs-retrieval-augmented-generation)Fine tuning vs. ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#singlestore-db)SingleStoreDB. Also, check out this article by Ronny Hoesada, DevRel Engineer at Unstrucutured.io (a SingleStore partner) on [Building a Q+A Retrieval Augmented Generation (RAG) System with Slack Data Using Unstructured and SingleStoreDB](https://www.singlestore.com/blog/build-a-q-a-retrieval-augmented-generation-system-unstructured-singlestoredb/). ### [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#creating-a-vector-database-with-singlestore)Creating a vector database with SingleStore. *   [What is Retrieval Augmented Generation (RAG)?](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#what-is-retrieval-augmented-generation-rag). *   [Definition and purpose of RAG](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#definition-and-purpose-of-rag). *   [How RAG enables access to external data](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#how-rag-enables-access-to-external-data). *   [Key concepts in RAG](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#key-concepts-in-rag). *   [RAG in action](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#rag-in-action). *   [Advantages of Retrieval Augmented Generation](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#advantages-of-retrieval-augmented-generation). *   [Retrieval Augmented Generation (RAG) applications](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#retrieval-augmented-generation-rag-applications). *   [RAG real-time use case example](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#rag-real-time-use-case-example). *   [RAG using LangChain](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#rag-using-lang-chain). Retrieval Augmented Generation](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#fine-tuning-vs-retrieval-augmented-generation). *   [SingleStoreDB](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#single-store-db). *   [Creating a vector database with SingleStore](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#creating-a-vector-database-with-single-store). ## [](https://www.singlestore.com/blog/a-guide-to-retrieval-augmented-generation-rag#related-reading)Related reading.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://machinelearningmastery.com/ai-agent-memory-explained-in-3-levels-of-difficulty/",
+            "type": "page",
+            "title": "AI Agent Memory Explained in 3 Levels of Difficulty",
+            "one_liner": "Explains AI agent memory across working, external, and scalable architectures, detailing how stateless agents can retain information for improved performance.",
+            "summary_200": "This article breaks down AI agent memory into three levels: basic understanding, practical memory types (working, external), and advanced scalable architectures. It addresses the challenge of stateless AI agents by explaining how memory mechanisms enable agents to learn and improve over time. The content is suitable for professionals seeking to understand how AI agents retain context and history, crucial for applications like long-running agents and sophisticated task execution. It touches upon the limitations of context windows and the necessity of external memory for persistent recall.",
+            "full_text": "# AI Agent Memory Explained in 3 Levels of Difficulty. In this article, you will learn how AI agent memory works across working memory, external memory, and scalable memory architectures for building agents that improve over time. A stateless AI agent has no memory of previous calls. The challenge is that memory in AI agents is a collection of different mechanisms that serve different purposes. This article explains AI agent memory at three levels: what memory means for an agent and why it is hard, how the main memory types work in practice, and finally, the architectural patterns and retrieval strategies that make persistent, reliable memory work at scale. Every call to the API is stateless: the model receives a block of text, or context window, processes it, returns a response, and retains nothing. In practice, in-context memory works best for the *active* state of a task: the current conversation, recent tool outputs, and documents directly relevant to the immediate step.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://addyosmani.com/blog/long-running-agents/",
+            "type": "page",
+            "title": "Long-running Agents - AddyOsmani.com",
+            "one_liner": "This article introduces the concept of 'long-running AI agents' that can operate over extended periods, manage state across context windows, and recover from failures, moving beyond simple chat-based interactions.",
+            "summary_200": "The article defines long-running AI agents as systems capable of sustained progress over hours, days, or weeks, operating across multiple context windows and sandboxes. Unlike typical chat-based agents that are limited by context window size and session continuity, long-running agents can recover from failures, leave structured artifacts, and resume tasks. The author aims to explain recent advancements, key contributors, and practical applications of these agents, enabling engineers to utilize them without building from scratch. This concept is crucial for professional AI applications requiring persistent and complex task execution beyond a single interaction.",
+            "full_text": "# Long-running Agents. **A long-running AI agent can keep making progress over hours, days, or weeks. It can do this across many context windows and sandboxes, recover from failure, leave structured artifacts behind, and resume where it left off.**. For two years the dominant image of an “AI agent” has been a chat window with a clever loop in it. You type a goal, the agent calls some tools, you watch tokens stream by, you stop watching when the work runs out of patience or the context window fills up. You have to build a state layer that lives outside the model’s context window, and you have to design the handoff between sessions so the agent doesn’t lose its mind when it wakes up and finds itself in a different sandbox with a different context window. This post is my attempt to lay out what’s changed, who’s pushing on it, and how an engineer can use long-running agents today without writing the whole thing from scratch.",
+            "passed": true,
+            "gate_reason": ""
+          }
+        ]
+      },
+      "metadata": {
+        "expected_concept": "Retrieval-Augmented Generation (RAG)",
+        "sequence": 11,
+        "injected_irrelevant_count": 2,
+        "injected_from": "Agent Memory",
+        "notes": "Injected 2 Agent Memory resources. Reranker should drop them."
+      }
+    },
+    {
+      "id": "hrk_agent_memory",
+      "description": "HR manager (Japanese), AI course — Agent Memory (M13, seq 13). Tests persistent state across multi-step agent tasks. Hard: abstract concept, risk of conflating with RAG.",
+      "input": {
+        "profile": {
+          "name": "HRK",
+          "language_prompt": "Write all content in Japanese, her native language. Retain English technical terms in their original form, immediately followed by a Japanese gloss in parentheses. Avoid overly formal academic register.",
+          "background": "HR manager with 8 years experience at a multinational corporation, no technical background",
+          "domain": "human resources, talent management, employment law, corporate training",
+          "course_topic": "AI for professional use (tokens, prompts, transformers, context engineering, tool use, RAG, chunking, context window, CoT, meta prompting, hallucinations, temperature, long running agents, agent memory, plan-implement-verify, etc...)",
+          "vfs_domain_assets": [
+            "employee_profiles",
+            "job_descriptions",
+            "performance_reviews"
+          ],
+          "domain_agents": [
+            {
+              "id": "sick_days_db",
+              "description": "Records employee sick days",
+              "tools": [
+                "read_sick_days",
+                "add_sick_day",
+                "remove_sick_day"
+              ],
+              "params": [
+                {
+                  "name": "employee_id",
+                  "description": "Employee identifier"
+                },
+                {
+                  "name": "date",
+                  "description": "Date of the sick day to add or remove, YYYY-MM-DD, only for adding or removing"
+                }
+              ]
+            },
+            {
+              "id": "pay_database",
+              "description": "retrieves employee pay history  ",
+              "tools": [
+                "read_pay_history"
+              ],
+              "params": [
+                {
+                  "name": "employee_id",
+                  "description": "Employee identifier"
+                }
+              ]
+            }
+          ]
+        },
+        "module": {
+          "id": "M13",
+          "title": "AIの記憶力：エージェントメモリ",
+          "description": "過去のやり取りやタスクからの情報を記憶、想起、活用するエージェントメモリの能力を理解し、その重要性を学びます。",
+          "concept": "Agent Memory",
+          "sequence": 13
+        },
+        "concept": {
+          "name": "Agent Memory",
+          "description": "The capability of an AI agent to store, recall, and utilize information from past interactions or tasks. This allows the agent to maintain context and coherence over longer, multi-step processes.",
+          "domain_examples": [
+            "an agent remembering an employee's previous performance issues when assisting with a current disciplinary action",
+            "an agent recalling the specific requirements of a job role across different stages of the recruitment process",
+            "an agent keeping track of all communications with a candidate to provide a consistent experience"
+          ],
+          "domain_exercises": [
+            "describe how an agent would use memory to handle a follow-up question about a previously discussed HR policy",
+            "outline the types of information an agent would need to store in its memory to manage a year-long talent development program"
+          ],
+          "tags": [
+            "agents",
+            "memory",
+            "context",
+            "long-term tasks"
+          ],
+          "references": [],
+          "prerequisite_concepts": [
+            "Long-Running Agents"
+          ]
+        },
+        "alignment_rows": [
+          {
+            "concept": "Agent Memory",
+            "means": [
+              "Read source on agent memory mechanisms (エージェントメモリメカニズムに関する資料を読む)",
+              "Compare agents with and without memory in multi-turn conversations (マルチターンの会話でメモリを持つエージェントと持たないエージェントを比較する)",
+              "Guided exercise: Configure an agent to recall previous interaction details during a simulated performance review (シミュレートされたパフォーマンスレビュー中に以前の対話の詳細を思い出すようにエージェントを設定するガイド付き演習)"
+            ],
+            "learner_action": "パフォーマンスレビュー中に以前の対話の詳細を思い出すようにエージェントを設定する",
+            "outcome": "AIエージェントが過去の情報を記憶、想起、活用して、より一貫性のある対話を維持できる能力を説明できる"
+          },
+          {
+            "concept": "Chain-of-Thought (CoT) Prompting",
+            "means": [
+              "Read source on CoT prompting (CoTプロンプティングに関する資料を読む)",
+              "Compare standard prompts vs. CoT prompts for problem-solving (問題解決のための標準プロンプトとCoTプロンプトを比較する)",
+              "Guided exercise: Apply CoT prompting to a complex HR policy interpretation task (複雑な人事ポリシー解釈タスクにCoTプロンプティングを適用するガイド付き演習)"
+            ],
+            "learner_action": "複雑な人事ポリシー解釈タスクにCoTプロンプティングを適用する",
+            "outcome": "複雑な問題を解決するために、段階的な推論を促すCoTプロンプトを作成できる"
+          },
+          {
+            "concept": "Chunking",
+            "means": [
+              "Read source on text chunking strategies (テキストチャンキング戦略に関する資料を読む)",
+              "CCQ on optimal chunk size for different tasks (異なるタスクに対する最適なチャンクサイズに関する理解度確認クイズ)",
+              "Free exercise: Chunk a long HR policy document for analysis using the chunking tool (チャンキングツールを使用して分析のために長い人事ポリシー文書をチャンク化する自由演習)"
+            ],
+            "learner_action": "長い人事ポリシー文書を分析のためにチャンク化する",
+            "outcome": "大量のテキストデータを管理可能なチャンクに効果的に分割できる"
+          },
+          {
+            "concept": "Context Engineering",
+            "means": [
+              "Read source on context engineering principles (コンテキストエンジニアリングの原則に関する資料を読む)",
+              "Analyze case studies of effective context engineering in HR AI applications (人事AIアプリケーションにおける効果的なコンテキストエンジニアリングのケーススタディを分析する)",
+              "Guided exercise: Design and refine prompts with relevant data for employee onboarding scenario using sensor_agent (sensor_agentを使用して従業員のオンボーディングシナリオのための関連データでプロンプトを設計および改良するガイド付き演習)"
+            ],
+            "learner_action": "従業員のオンボーディングシナリオのためのプロンプトを設計および改良する",
+            "outcome": "AIモデルのパフォーマンスを向上させるために、プロンプトとデータ入力を効果的に構造化およびフォーマットできる"
+          },
+          {
+            "concept": "Context Window",
+            "means": [
+              "Read source on context window limitations (コンテキストウィンドウの制限に関する資料を読む)",
+              "CCQ on token limits and their impact (トークン制限とその影響に関する理解度確認クイズ)",
+              "Exercise: Experiment with input length to observe context window effects (コンテキストウィンドウの効果を観察するために、入力長の実験を行う)"
+            ],
+            "learner_action": "入力長を変更してコンテキストウィンドウの効果を観察する",
+            "outcome": "AIモデルのコンテキストウィンドウの制限を理解し、それが応答にどのように影響するかを説明できる"
+          },
+          {
+            "concept": "Hallucinations",
+            "means": [
+              "Read source on AI hallucinations (AIハルシネーションに関する資料を読む)",
+              "Analyze examples of AI-generated hallucinations in HR contexts (人事の文脈におけるAI生成ハルシネーションの例を分析する)",
+              "Guided exercise: Identify potential hallucinations in AI responses using fact-checking (事実確認を使用してAI応答における潜在的なハルシネーションを特定するガイド付き演習)"
+            ],
+            "learner_action": "AI応答における潜在的なハルシネーションを特定する",
+            "outcome": "AIハルシネーションを認識し、その原因と潜在的な影響を説明できる"
+          },
+          {
+            "concept": "Long-Running Agents",
+            "means": [
+              "Read source on long-running agents (長期実行エージェントに関する資料を読む)",
+              "Analyze scenarios where long-running agents are beneficial in HR (人事における長期実行エージェントが有益なシナリオを分析する)",
+              "Guided exercise: Set up a simple long-running agent to monitor employee training completion over a week (1週間にわたる従業員のトレーニング完了を監視するために、簡単な長期実行エージェントを設定するガイド付き演習)"
+            ],
+            "learner_action": "従業員のトレーニング完了を監視するために長期実行エージェントを設定する",
+            "outcome": "複数のステップや対話にわたるタスクを実行できる長期実行エージェントの概念を理解し、その利点を説明できる"
+          },
+          {
+            "concept": "Meta Prompting",
+            "means": [
+              "Read source on meta-prompting techniques (メタプロンプティング技術に関する資料を読む)",
+              "Interactive exercise: Use an AI agent to generate prompts for specific HR tasks (特定のHRタスクのプロンプトを生成するためにAIエージェントを使用するインタラクティブ演習)",
+              "Guided exercise: Refine AI-generated prompts for better performance in talent acquisition using prompt engineering principles (人材獲得におけるパフォーマンス向上のためにAI生成プロンプトを改良するガイド付き演習)"
+            ],
+            "learner_action": "人材獲得のためのAI生成プロンプトを改良する",
+            "outcome": "プロンプトエンジニアリングプロセスを支援するためにメタプロンプティングを活用できる"
+          },
+          {
+            "concept": "Plan-Implement-Verify (PIV) Loop",
+            "means": [
+              "Read source on the PIV framework (PIVフレームワークに関する資料を読む)",
+              "Analyze case studies of autonomous agents using PIV (PIVを使用した自律エージェントのケーススタディを分析する)",
+              "Design exercise: Outline a PIV loop for an AI agent to automate employee onboarding process (従業員のオンボーディングプロセスを自動化するためにAIエージェントのPIVループの概要を説明する設計演習)"
+            ],
+            "learner_action": "従業員のオンボーディングプロセスを自動化するためのPIVループを設計する",
+            "outcome": "AIエージェントが自律的にタスクを実行するためのPIVフレームワークを設計および説明できる"
+          },
+          {
+            "concept": "Prompt",
+            "means": [
+              "Read source on prompt engineering basics (プロンプトエンジニアリングの基本に関する資料を読む)",
+              "Interactive exercise: Write prompts for different HR scenarios (異なる人事シナリオに対応するプロンプトを作成するインタラクティブ演習)",
+              "Critique example prompts for clarity and effectiveness (明確さと効果性のためにプロンプトの例を評価する)"
+            ],
+            "learner_action": "人事シナリオに基づいた効果的なプロンプトを作成する",
+            "outcome": "明確で効果的なAIプロンプトを作成し、AIの応答をガイドできる"
+          },
+          {
+            "concept": "Retrieval-Augmented Generation (RAG)",
+            "means": [
+              "Read source on RAG principles and benefits (RAGの原則と利点に関する資料を読む)",
+              "Demonstration: Use RAG to answer questions based on a provided HR knowledge base (提供された人事ナレッジベースに基づいて質問に回答するためにRAGを使用するデモンストレーション)",
+              "Free exercise: Build a RAG pipeline to retrieve information from employee handbooks using list_files and read_file (list_filesおよびread_fileを使用して従業員ハンドブックから情報を取得するためにRAGパイプラインを構築する自由演習)"
+            ],
+            "learner_action": "従業員ハンドブックから情報を取得するためにRAGパイプラインを構築する",
+            "outcome": "外部データソースを活用して、より正確で情報に基づいたAI応答を生成するためにRAGを実装できる"
+          },
+          {
+            "concept": "Temperature",
+            "means": [
+              "Read source on the temperature parameter (温度パラメータに関する資料を読む)",
+              "Interactive exercise: Adjust temperature and observe changes in AI output for creative writing tasks (クリエイティブライティングタスクのAI出力の変化を観察するために、温度を調整するインタラクティブ演習)",
+              "Compare AI responses generated with different temperature settings (異なる温度設定で生成されたAI応答を比較する)"
+            ],
+            "learner_action": "温度設定を変更してAI応答の創造性を調整する",
+            "outcome": "温度パラメータを調整して、AIの応答の創造性と一貫性を制御できる"
+          },
+          {
+            "concept": "Tokens",
+            "means": [
+              "Read source on tokenisation (トークン化に関する資料を読む)",
+              "CCQ on token boundaries (トークン境界に関する理解度確認クイズ)",
+              "Exercise: Count tokens in HR policy documents using a tokenizer tool (トークナイザーツールを使用して人事ポリシー文書のトークン数を数える演習)"
+            ],
+            "learner_action": "HRポリシー文書のトークン数を正確に数える",
+            "outcome": "トークン化の基本を理解し、HR関連文書におけるトークン数を推定できる"
+          },
+          {
+            "concept": "Tool Use",
+            "means": [
+              "Read source on AI tool integration (AIツール統合に関する資料を読む)",
+              "Demonstration: Use sick_days_db agent to query employee absence data (従業員の欠勤データを照会するためにsick_days_dbエージェントを使用するデモンストレーション)",
+              "Guided exercise: Use pay_database agent to retrieve employee pay history (従業員の給与履歴を取得するためにpay_databaseエージェントを使用するガイド付き演習)"
+            ],
+            "learner_action": "pay_databaseエージェントを使用して従業員の給与履歴を取得する",
+            "outcome": "AIモデルが外部ツール（データベースなど）と連携して、特定のデータやアクションを実行できる"
+          },
+          {
+            "concept": "Transformers",
+            "means": [
+              "Read source on Transformer architecture (トランスフォーマーアーキテクチャに関する資料を読む)",
+              "Watch video explaining attention mechanisms (注意メカニズムを解説するビデオを視聴する)",
+              "Guided exercise: Analyze a simple sentence's attention weights with a visualization tool (可視化ツールを使用して簡単な文の注意の重みを分析するガイド付き演習)"
+            ],
+            "learner_action": "簡単な文の注意の重みを分析する",
+            "outcome": "トランスフォーマーアーキテクチャの基本と注意メカニズムの役割を説明できる"
+          }
+        ],
+        "resource_candidates": [
+          {
+            "url": "https://machinelearningmastery.com/ai-agent-memory-explained-in-3-levels-of-difficulty/",
+            "type": "page",
+            "title": "AI Agent Memory Explained in 3 Levels of Difficulty",
+            "one_liner": "Explains AI agent memory across working, external, and scalable architectures, detailing how stateless agents can retain information for improved performance.",
+            "summary_200": "This article breaks down AI agent memory into three levels: basic understanding, practical memory types (working, external), and advanced scalable architectures. It addresses the challenge of stateless AI agents by explaining how memory mechanisms enable agents to learn and improve over time. The content is suitable for professionals seeking to understand how AI agents retain context and history, crucial for applications like long-running agents and sophisticated task execution. It touches upon the limitations of context windows and the necessity of external memory for persistent recall.",
+            "full_text": "# AI Agent Memory Explained in 3 Levels of Difficulty. In this article, you will learn how AI agent memory works across working memory, external memory, and scalable memory architectures for building agents that improve over time. A stateless AI agent has no memory of previous calls. The challenge is that memory in AI agents is a collection of different mechanisms that serve different purposes. This article explains AI agent memory at three levels: what memory means for an agent and why it is hard, how the main memory types work in practice, and finally, the architectural patterns and retrieval strategies that make persistent, reliable memory work at scale. Every call to the API is stateless: the model receives a block of text, or context window, processes it, returns a response, and retains nothing. In practice, in-context memory works best for the *active* state of a task: the current conversation, recent tool outputs, and documents directly relevant to the immediate step.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://images.contentstack.io/v3/assets/blt7151619cb9560896/blt39b4bdd3c9b71c28/68b569f6b1a8c0f2bb501727/Structure-of-Agent-Memory.png",
+            "type": "image",
+            "title": "The diagram illustrates the structure of Agent Memory, highlighting components l",
+            "one_liner": "The diagram illustrates the structure of Agent Memory, highlighting components like Short Term Memory, Long Term Memory,",
+            "summary_200": "The diagram illustrates the structure of Agent Memory, highlighting components like Short Term Memory, Long Term Memory, and Coordination, with detailed subcategories such as Working Memory, Semantic Cache, Procedural, Episodic, Semantic, and Shared Memory, each linked to specific functions like Toolbox, Conversations, Knowledge Base, and Persona Memory.",
+            "full_text": "The diagram illustrates the structure of Agent Memory, highlighting components like Short Term Memory, Long Term Memory, and Coordination, with detailed subcategories such as Working Memory, Semantic Cache, Procedural, Episodic, Semantic, and Shared Memory, each linked to specific functions like Toolbox, Conversations, Knowledge Base, and Persona Memory.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://images.contentstack.io/v3/assets/blt7151619cb9560896/blt7965bcaa05870b68/68b5ca5aa72f103d48070d71/Agent-memory-applications.png",
+            "type": "image",
+            "title": "A diagram with three main categories—Reliable, Believable, and Capable—each cont",
+            "one_liner": "A diagram with three main categories—Reliable, Believable, and Capable—each containing different types of memory systems",
+            "summary_200": "A diagram with three main categories—Reliable, Believable, and Capable—each containing different types of memory systems, connected to a central green circle labeled \"Agent Memory,\" emphasizing the preservation and migration of relationship threads and substrate to maintain meaningful AI memory continuity.",
+            "full_text": "A diagram with three main categories—Reliable, Believable, and Capable—each containing different types of memory systems, connected to a central green circle labeled \"Agent Memory,\" emphasizing the preservation and migration of relationship threads and substrate to maintain meaningful AI memory continuity.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.youtube.com/watch?v=UF230UuclZM",
+            "type": "video",
+            "title": "Memory in AI agents",
+            "one_liner": "This video explains the concepts of working, short-term, and long-term memory in AI agents, drawing parallels to human memory and providing implementation ideas.",
+            "summary_200": "The video discusses memory in AI agents, comparing it to state management in applications. It breaks down memory into three main types: working memory (like scratch paper for incremental calculations), short-term memory (context of an ongoing session or conversation), and long-term memory (information to be retained beyond a single session). It suggests practical implementation ideas, such as using variables for working memory, session storage for short-term memory (including handling RAG results and potential deletion of incorrect information), and a separate system for long-term memory, which involves summarizing and storing key points from shorter-term memories.",
+            "full_text": "5.9s: Welcome back to real terms for AI. In\n8.3s: today's journey on our agent and agentic\n10.5s: path, we'll be talking about memory and\n12.4s: agents. You mean state? Well, yes.\n17.8s: Memory and agents is a lot like managing\n20.0s: state in an app. So, we're done.\n23.3s: I'm glad that you think we could be, but\n25.2s: no. Since you're so clearly talkative\n27.5s: about this, how about you walk us\n29.4s: through the beginnings of it? That's\n30.6s: what I wanted to do. Let's talk all\n32.5s: about memory. Just like us, there are\n34.8s: many different types of memory you pair\n36.4s: with different agent components, both\n38.0s: for features, functionality, and to get\n39.8s: to the outcome that you want. We'll\n41.2s: cover some of the top ones here,\n42.7s: starting with working memory. You can\n44.6s: think of working memory just like a\n46.1s: piece of scratch paper you might have\n47.7s: when you're completing multiple tasks\n49.4s: together where you're managing some sort\n51.5s: of storage in order to store incremental\n53.4s: states in order to compute the next\n55.4s: state that you need to move to. This is\n57.5s: kind of like how you could write down\n58.6s: different lines of a long algebra or\n60.5s: calculus problem ultimately to find the\n62.5s: answer. Another type of memory is\n64.2s: short-term memory. This is the context\n66.4s: of an existing session or conversation\n68.2s: that the agents or agents are part of.\n70.9s: Short-term memory is information that is\n72.6s: relevant about the session that the\n74.2s: agent may need to know. And long-term\n76.2s: memory is another type. These are things\n78.4s: that we may need to compute during or\n80.1s: even after the session is over or after\n82.2s: the agent is done. These are typically\n84.5s: attributes about one of the agents about\n86.8s: say something that happened in the\n88.4s: session that we should remember for the\n90.1s: future. And there are many other types\n91.8s: of memory that you may read about out\n93.2s: there which can be applied to specific\n94.9s: agent scenarios or specific workflows.\n97.1s: Let's walk through how you could\n98.1s: implement each of these types of\n99.2s: memories for an agent-based system.\n100.9s: First, for working memory, this could be\n102.8s: as simple as storing a response or an\n104.7s: output the agent is using to complete\n106.4s: the task. You could store it in memory\n108.4s: or throw it in a variable. Depends on\n110.3s: the size. Next, short-term memory could\n112.8s: be stored in a session using something\n114.8s: like memory store. The thing here is we\n116.8s: want to be able to recall that context\n118.6s: very quickly and continue passing it\n120.9s: along in the session to subsequent steps\n123.0s: to provide as much information as\n124.7s: possible in order to answer a question.\n126.5s: the most accurately. We may want to\n128.3s: store, for example, rag results in\n130.2s: short-term memory that we can then use\n131.9s: in future tasks with those different\n134.5s: values. However, we may also want to\n137.4s: consider how we can delete information\n139.3s: here because let's say we have the wrong\n141.8s: answer in one of our rag results. We\n144.3s: don't want our agent to overweight to\n145.9s: that information. So, let's delete it so\n148.0s: we don't use that moving forward. And\n150.0s: last, long-term memory is almost like\n151.9s: its own system. You might pass in\n154.1s: long-term attributes to an agent at the\n155.8s: start of a session. Things like, hey,\n157.2s: this is what I know about the user or I\n159.3s: always need to address X when I'm\n160.8s: building this type of code. But\n162.2s: collecting long-term memory is very much\n164.0s: like our brain does. Is this a sort of\n165.6s: brain dump? We need to take all of the\n167.2s: working and short-term memory and then\n169.0s: provide some level of summarization to\n171.0s: provide the key points. Then we store\n173.6s: this, not all that long session data\n175.6s: that may have generated those\n176.9s: attributes. Long-term attributes become\n179.0s: very important over time where, for\n180.5s: example, in a coding agent, you have\n182.2s: things that are always corrected. You\n184.1s: could use a long-term attribute to\n186.4s: remind the agent at the outset of the\n188.2s: task instead of having to recomputee\n190.3s: that correction again every time, which\n192.2s: gets expensive. And just like we talked\n194.7s: with a conversational agent, you'll use\n197.1s: these concepts if you have systems with\n199.0s: multiple agents. Agents need to\n201.5s: communicate with each other using things\n203.1s: like a common session, but agents might\n205.4s: also have their own session information\n207.2s: depending on the sorts of tasks they're\n208.6s: performing. You might also choose to use\n210.6s: some data privacy rules to keep certain\n212.5s: data within a particular agent, say a\n215.3s: credit card number, and then pass around\n217.3s: the deidentified information to\n219.2s: subsequent tasks and agents instead. You\n221.4s: can find more about this in our\n222.6s: discussions about data privacy from our\n224.3s: first season of Real Terms with AI. So I\n227.2s: think we covered many state concepts\n229.0s: here and each of these patterns can map\n230.7s: to things that you might already do in\n232.2s: application development. So it's not\n233.8s: really that different after all except\n235.8s: for marshalling. Like I said, not that\n238.1s: different from building applications\n239.7s: after all. Remember how much we need to\n242.2s: marshall data types and formats between\n243.9s: apps and systems. Try not to. Yeah. No,\n247.0s: definitely lost plenty of time doing\n248.3s: that. Uh you can find out more about LLM\n250.6s: memory in the links below with a few\n252.5s: guides to get going. for myself and Aza.\n255.4s: As always, happy prompting.\n259.2s: [Music]",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.mongodb.com/resources/basics/artificial-intelligence/agent-memory",
+            "type": "page",
+            "title": "What Is Agent Memory? A Guide to Enhancing AI Learning and Recall | MongoDB",
+            "one_liner": "Explains agent memory in AI, detailing its role, types (like working memory), and how it functions as an 'exocortex' for AI agents.",
+            "summary_200": "This resource defines agent memory as a computational 'exocortex' for AI, crucial for enhancing AI learning and recall. It explains that agent memory integrates an AI's LLM memory (context window and parametric weights) with a persistent management system for encoding, storing, retrieving, and synthesizing experiences. The content introduces 'memory types' as specialized cognitive functions within AI memory, analogous to human memory systems, defining both temporal and functional characteristics of stored information. It specifically highlights 'working memory' as the agent's 'scratchpad' for active information manipulation during current tasks, serving as a mental workspace for problem-solving. This explanation is suitable for professionals seeking to understand foundational AI concepts relevant to their work.",
+            "full_text": "### What is a memory type? Memory type is a specialized cognitive function within an AI agent's memory, much like how human memory has different systems for different purposes. A memory type defines both the temporal characteristics (how long information lasts) and functional characteristics (what specific purpose it serves) of stored information within an agent's memory architecture. ### What are common memory types? Working Memory acts as the agent's \"scratchpad\" for active information manipulation during current tasks - imagine it as the mental workspace where an agent holds relevant details while solving a problem. ### What is an application mode? ### What is Agent Memory? Agent Memory (and Memory Management) is a computational exocortex for AI agents—a dynamic, systematic process that integrates an agent’s LLM memory (context window and parametric weights) with a persistent memory management system to encode, store, retrieve, and synthesize experiences. ### What is a memory unit?",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://47billion.com/blog/ai-agent-memory-types-implementation-best-practices/",
+            "type": "page",
+            "title": "AI Agent Memory Explained: Types, Implementation & Best Practices | 47 Billion",
+            "one_liner": "This article explains AI agent memory, detailing its types (short-term, long-term), implementation methods (vector databases, graph memory, Mem0), and best practices for creating persistent, personalized AI systems.",
+            "summary_200": "The article provides a comprehensive overview of AI agent memory, crucial for developing intelligent AI systems that go beyond simple chatbots. It defines AI agent memory as the capability of AI systems to store, retrieve, and update information across interactions, enabling continuity, learning, and personalization. The content distinguishes between short-term memory (for current sessions) and long-term memory, highlighting how these systems overcome the limitations of LLM context windows by offering persistent knowledge. It explores various implementation strategies, including vector databases, graph databases, and the Mem0 framework, and touches upon Agentic Context Engineering. The article emphasizes that robust AI agent memory is key to achieving self-improving systems capable of long-horizon reasoning and multi-session continuity, making it highly relevant for professionals looking to leverage advanced AI capabilities.",
+            "full_text": "# AI Agent Memory: Types, Implementation, Challenges & Best Practices 2026. AI agent memory architecture showing short-term memory, long-term memory, vector databases, graph memory, and Mem0 framework. **AI agent memory** enables AI systems to store, retrieve, and update information across interactions. Unlike LLM context windows, it provides persistent knowledge through short-term memory, long-term memory, and retrieval systems like vector databases and graph databases. Memory is the core of truly intelligent **AI agent memory systems**. In 2026, production-grade **agent memory** turns one-shot chatbots into persistent, personalized, self-improving systems capable of long-horizon reasoning, personalization, and multi-session continuity. This guide dives deep into **AI agent memory** — from short-term vs long-term memory in AI agents to advanced implementations like Mem0, graph memory, and Agentic Context Engineering. **What Is AI Agent Memory?**. **AI agent memory** refers to a system’s ability to store, retrieve, and update information across interactions, enabling continuity, learning, and personalization. * **Short-term memory** (working memory for the current session).",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://substackcdn.com/image/fetch/$s_!uC95!,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fee7eb5d4-2be2-4efd-be1b-2bbea1197aab_1280x714.jpeg",
+            "type": "image",
+            "title": "The image presents four principles for building long-running agents, including d",
+            "one_liner": "The image presents four principles for building long-running agents, including deconstructing tasks, externalizing state",
+            "summary_200": "The image presents four principles for building long-running agents, including deconstructing tasks, externalizing state, validating continuously, and integrating without isolating, with icons illustrating each principle.",
+            "full_text": "The image presents four principles for building long-running agents, including deconstructing tasks, externalizing state, validating continuously, and integrating without isolating, with icons illustrating each principle.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://natesnewsletter.substack.com/p/i-read-everything-google-anthropic",
+            "type": "page",
+            "title": "Get the Cheat Code on Long-Running AI Agents—Here's What ...",
+            "one_liner": "This article explains in-session context engineering and memory management for AI agents, crucial for professionals to understand for effective AI tool use.",
+            "summary_200": "This article focuses on 'in-session context engineering' and memory management for AI agents, a critical factor for their success in completing complex, multi-step tasks. It highlights that while external memory access is relatively straightforward, managing the agent's state and 'clean desk' within a single session is a significant technical challenge. The author emphasizes that understanding these concepts is increasingly important for non-technical professionals to leverage AI effectively for real-world work, drawing insights from companies like Google and Anthropic.",
+            "full_text": "## Get the Cheat Code on Long-Running AI Agents—Here's What Manus, Google, and Anthropic Learned After Trial and Error + 12 Prompts to Help Build Long-Running Agents Yourself. It’s time to talk about one of the most critical drivers for successful AI agents: in-session context engineering. The truth is that even for non-technical people understanding how in-session memory management works is increasingly critical to getting real work done. A few days ago I wrote about domain memory—why agents fail on work that spans multiple sessions, and how structured external records fix it. It’s about what happens *within* a single session as the agent runs longer. Think about it: it’s relatively easy to come up with a big pile of external memory your agents can access and use. For engineers and builders, this second piece around in-session state management is the hard part, because getting to a ‘clean desk’ for an agent is a really hard technical problem.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://scale.com/blog/agentex-temporal-tutorial",
+            "type": "page",
+            "title": "How to Build and Scale Long-Running Enterprise Agents | Scale AI",
+            "one_liner": "A technical tutorial on building resilient, long-running enterprise AI agents using Agentex and Temporal, focusing on practical applications like procurement workflows.",
+            "summary_200": "This article introduces Agentex, an open-sourced infrastructure layer for building long-running enterprise AI agents that can operate autonomously for weeks or months. It presents a tutorial developed with Temporal, demonstrating how to create a procurement agent that manages extended workflows, responds to external signals, and escalates to humans only for key decisions. The content explains the challenges of creating such agents, particularly their longevity and resilience, and contrasts them with typical prompt-driven AI systems. The goal is to free human professionals from low-level tasks by providing an AI layer for decision-making, allowing them to focus on more strategic work. The article emphasizes the practical benefits for enterprise-level applications and provides a concrete example in building construction procurement.",
+            "full_text": "by Daniel Miller and Jason Yang\nJoin us live on Thursday, Nov 20, for a technical deep dive and demo of this tutorial. Register here. | Jump to the tutorial on GitHub.\nImagine a world where an agent lives in the background and works autonomously on your behalf, asking for your input only on key decisions. It makes your life easier by freeing you from small tasks, allowing you to focus on more interesting and meaningful work. This is the world we are building towards. Now we’re demonstrating a step in that direction with a tutorial we developed with Temporal. On today’s blog: how to build long-running, enterprise agents.\nEarlier this week, we open-sourced Agentex, the agentic infrastructure layer of the Scale GenAI Platform, to enable long-running enterprise agents that run reliably for weeks or months. Today, we’re releasing a tutorial we built with our development partners, Temporal, that shows how to build a long-running procurement agent. It’s a concrete example of an agent that manages extended workflows, responds to external signals, and escalates to humans only when needed.\nIn this blog, we walk through the technical architecture behind these agents and share the full implementation, including code you can pull down and run yourself. But before we dive into the tutorial, we explain why long-running capabilities are essential for the next generation of enterprise agents and what they unlock for large-scale workflows.\nUnderstanding The Problem: Procurement Without Agents\nOne of the hardest parts about long-running agents is seeing what they actually solve, so let’s make it concrete with building construction procurement. Procurement is buying everything a project needs: steel, HVAC units, flooring, electrical panels. Today, senior procurement managers juggle multiple projects to keep everything on schedule.\nBefore modern ERP systems, this was pure chaos: phone calls, spreadsheets, and guesswork. ERP helped, but humans still play a crucial role in tying everything together. Why? Because software can automate deterministic steps: “if A then B,” simple record-keeping—but the real world isn’t deterministic. Inspections fail. Shipments slip. Delays cascade into schedule conflicts. Those are the moments where humans still have to step in.\nEnter Procurement Agents\nThe idea behind this procurement agent is not to remove the human. Rather, it is to free the human and involve them only for key decisions.\nThe beauty of current AI systems is that they provide a nondeterministic intelligence layer on top of existing automations. This enables key decision-making that was previously a heavy burden for a human. The goal is not to rip out old software systems, but to move the human to a higher levelaway from low-level logistical decisions.\nBy doing this, we can imagine deploying a fleet of AI agents, one per building, with a human overseeing them. This not only reduces overhead, but increases capacity: a manager can take on more projects since AI agents handle low-level work and escalate only when necessary. The agents autonomously take actions based on external events, and when things are uncertain, they defer to the human in the loop.\nThis allows senior procurement managers to focus on more meaningful work, such as meeting with vendors, and frees them from the laborious task of tracking tasks involved in building procurement.\nWhy Is This Hard?\nNow that we've visualized the goal and its value, why isn’t this done today?\nOne of the fundamental issues is longevity. Building construction can take weeks to months, so the system must be able to live that long. While many AI systems today support conversations, few can persist for months with ambient, continuous behavior. This requires resilient systems that can turn on and off, survive failures, and remain available for extended periods.\nThere is also a fundamental shift from how most AI systems work today. Typically, a human prompts the AI to do things, and the AI uses tools to access the external world. We need the reverse: the AI receives inputs from the external world and then asks humans for help when needed. Instead of humans using AI for assistance, the AI works autonomously and requests human input only when necessary.\nSolving these problems requires reimagining system design and building reliable software infrastructure capable of supporting this new paradigm.\nWhat We’re Building\nAt a practical level, for this demo we will not be building the full scope of procurement—that would be too much to show. Instead, we want to demonstrate how it could be done in a focused capacity to illustrate the fundamental paradigms.\nHere are example signals for a procurement agent:\nEvent\nAgent Action\nSubmittal_Approved\nWake up, issue a purchase order to the vendor, create a tracking workflow, then go back to sleep.\nShipment_Departed_Factory\nWake up, ingest the ETA, cross-reference it with the master construction schedule, flag any potential conflicts, then go back to sleep.\nShipment_Arrived_Site\nWake up, notify the receiving team, schedule the required quality inspection, then go back to sleep.\nInspection_Failed\nWake up, escalate to the Project Manager with all relevant data, and pause this workflow until human input is received.\nThe agent is event-driven, autonomous, and knows when to ask for help.\nOur Approach: Agentex + Temporal\nTo build these long-running, self-driving agents, we've combined two powerful technologies: Agentex for the AI orchestration layer and Temporal for durable workflow execution.\nAgentex is our open-source framework for building, deploying, and managing AI agents. It's designed to be future-proof, enabling you to build agents at any level of autonomy, from simple chatbots to fully autonomous systems. As your needs grow, you can seamlessly progress from basic to advanced agentic AI without changing your core architecture.\nTemporal provides the underlying durable execution engine. The reality is that most real-world processes span long periods of time. Thanks to Temporal, we are able to create workflows that handle restarts, crashes, and can live for months and even years. This is not achievable by most AI systems today. Temporal ensures that every step of your workflow is reliably executed with automatic retries, state persistence, and the ability to survive failures.\nTogether, they enable a new class of autonomous agents. These are systems that don't just respond to queries but take ownership of processes, continuously acting, observing, and adapting over time.\nTutorial: Building the Procurement Agent\nLet's walk through how we built the procurement agent using Agentex and Temporal.\nWe run our AI agents in Temporal workflows. This gives us durability guarantees.\n@workflow.defn(name=\"procurement-agent\")\nclass ProcurementAgentWorkflow(BaseWorkflow):\ndef __init__(self):\nsuper().__init__(display_name=\"procurement-agent\")\nself.event_queue: asyncio.Queue = asyncio.Queue() # External events\nself.human_queue: asyncio.Queue = asyncio.Queue() # Human input\nThis workflow can run for months or years. If the worker crashes, Temporal restarts it from the last checkpoint. If you deploy new code, ongoing workflows continue with the old version until they complete. Agentex’s BaseWorkflow handles all boilerplate so you can focus on your agent logic.\nInstead of waiting for human input, the agent reacts to signals from external systems:\n@workflow.signal\nasync def send_event(self, event: str) -> None:\n\"\"\"\nReceives events from external systems (ERP, logistics, QA).\nValidates them against expected types and queues for processing.\n\"\"\"\n# Validate event is properly formatted\nif not event or len(event) > 50000:\nraise ValueError(\"Invalid event\")\nevent_data = json.loads(event)\nevent_type_str = event_data[\"event_type\"]\n# Validate against Pydantic models for type safety\nif event_type_str == EventType.SUBMITTAL_APPROVED.value:\nSubmitalApprovalEvent(**event_data)\nelif event_type_str == EventType.SHIPMENT_DEPARTED_FACTORY.value:\nShipme",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://substackcdn.com/image/fetch/$s_!F_k0!,f_auto,q_auto:good,fl_progressive:steep/https%3A%2F%2Fsubstack-post-media.s3.amazonaws.com%2Fpublic%2Fimages%2Fa071f0cc-403e-40a4-aa8c-c21f5784fedc_1200x858.png",
+            "type": "image",
+            "title": "A diagram illustrating the cycle of long-running agents, showing the stages of p",
+            "one_liner": "A diagram illustrating the cycle of long-running agents, showing the stages of perceiving, acting, reasoning, waiting, a",
+            "summary_200": "A diagram illustrating the cycle of long-running agents, showing the stages of perceiving, acting, reasoning, waiting, and how they interact with a background process in asynchronous time.",
+            "full_text": "A diagram illustrating the cycle of long-running agents, showing the stages of perceiving, acting, reasoning, waiting, and how they interact with a background process in asynchronous time.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.datacamp.com/blog/context-engineering",
+            "type": "page",
+            "title": "Context Engineering: A Guide With Examples | DataCamp",
+            "one_liner": "This article provides a practical guide to context engineering, explaining its importance, techniques, and applications in making AI systems more context-aware.",
+            "summary_200": "This article defines context engineering as the process of providing relevant information to AI models to improve their performance and accuracy, especially as AI use cases become more complex. It differentiates context engineering from prompt engineering, highlighting that context engineering involves a broader set of techniques to make AI systems smarter and more context-aware. The guide covers practical methods for implementing context engineering, aiming to enhance AI's understanding and response generation capabilities. It is suitable for professionals looking to leverage AI more effectively by understanding how to manage and utilize the information fed to AI models.",
+            "full_text": "July 8, 2025 - As AI use cases grow more complex, writing a clever prompt is just one small part of a much larger challenge: context engineering. In this tutorial, I will explain what context engineering is, how it works, when to use it instead of regular prompt engineering, and the practical techniques that make AI systems smarter and more context-aware.",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://memgraph.com/blog/context-engineering-for-beginners",
+            "type": "page",
+            "title": "Context Engineering for Beginners: A Developer’s Guide",
+            "one_liner": "A practical guide to context engineering for LLM applications, explaining its importance beyond prompt engineering and detailing its core components for professional use.",
+            "summary_200": "This article introduces context engineering as a crucial discipline for building reliable LLM applications, especially in enterprise settings. It argues that while prompt engineering shapes model behavior, context engineering determines the information the model can access and use. The guide highlights that LLM failures often stem from a lack of relevant, well-structured data rather than poor prompts. It breaks down context engineering into four key components: Context Definition (identifying necessary data, user intent, and business rules), Curation (cleaning, organizing, and structuring information, often using knowledge graphs), and implicitly covers the remaining components by discussing how to ensure the model sees the right data at the right time. The article is aimed at developers building RAG and agentic workflows, providing practical insights for professional AI development.",
+            "full_text": "Context Engineering for Beginners: A Developer’s Guide\nLLM apps fail in predictable ways.\nThey fail when the question is specific to your business. They fail when a user asks for a policy exception. They fail when an agent has to choose the right tool under pressure. They fail when data lives in multiple systems that were never designed to agree with each other.\nMany teams try to fix this with better prompts. That helps for tone and structure, but it does not solve the core issue.\nIn most real enterprise work, the problem is not that the model cannot talk. The problem is that the model cannot reliably find, understand, and scope the information it needs for the task.\nThat is what context engineering is about.\nThis guide is written for AI engineers building RAG, GraphRAG, and agentic workflows. It aims to be practical and honest. You will find mental models, architecture patterns, and a checklist you can use on Monday morning.\nWhy Prompts Are Not Enough\nPrompt engineering remains useful. You will still need clear instructions, guardrails in language, and consistent output formats. A well-made prompt can reduce ambiguity and improve the model’s ability to follow intent.\nBut prompts can’t create enterprise knowledge that is missing from the model’s view of the world. You can’t add all the documents into a prompt.\nIf your LLM has never seen your internal policies, your product quirks, the way your catalog is actually organised, or your approval rules, then the most polished prompt on earth will not make it produce correct, governed answers.\nThis is why the same pattern keeps showing up across teams that try to ship LLM features into production.\n- Great demo quality\n- Fragile production behavior\n- Rising costs as they stuff more tokens into the window\n- Confusing errors when the model has to combine facts across systems\nWhen this happens, you are dealing with a context problem, not a prompt problem.\nWhat is Context Engineering\nSimply put, Context Engineering is the practice of regulating and optimising the AI environment so that the model always sees the right data, with the right structure, under the right rules, at the right moment.\nIt is not a single trick or library. It is a design discipline that sits alongside prompting, RAG, memory, and tool use, and decides what information is allowed into the model’s field of view.\nYou can think of the relationship like this:\n- Prompt engineering shapes how the model should behave.\n- Context engineering shapes what the model is allowed to know and reveal for this task.\nContext engineering can be breaken down into four core components:\nContext Engineering Components\n1. Context Definition\nContext definition is where you decide what actually matters for a task.\nIn practice, that means identifying:\n- the data you need\n- the user intent\n- the business rules that apply\n- any regulatory or compliance constraints\nWithout this step, teams tend to throw “all the data” at the model. That leads to noise, higher cost, and brittle behaviour.\nA good context definition for a sales assistant, for example, will spell out that it needs:\n- current opportunity details\n- account history\n- product and pricing eligibility\n- approval thresholds for discounts\nA fraud assistant will need a very different context definition, centred on transaction graphs, device histories, and case outcomes.\n2. Curation\nCuration is the work of cleaning, organising, and structuring information so that the model can actually use it.\nThis is where knowledge graphs and GraphRAG become practical tools rather than buzzwords.\nIn curation, you:\n- resolve entities that appear differently across systems\n- link customers, products, policies, events, and tickets\n- normalise inconsistent fields\n- attach business meaning to raw data\nThe context engineering master file describes this as cleaning, organising, and structuring information, often using knowledge graphs, so that it is ready for AI consumption.\nWithout curation, you end up with an LLM staring at messy, duplicated, or contradictory data. It will still answer. It just won’t know which version of reality to trust.\n3. Integration\nIntegration is about connecting these curated context layers to the LLM system.\nIn practice this means combining:\n- graph-based context\n- vector indices over text\n- live tools and APIs\n- memory and task history\nthrough APIs, pipelines, and context-fusion methods, so the model can dynamically use both structured and unstructured data during a task.\nThis is where retrieval strategies live. You decide:\n- which store to query first\n- how to join results from graphs and vectors\n- how to trim and summarise context before it reaches the model\nEffective integration is what stops the LLM from drowning in context windows while still giving it enough evidence to make reliable decisions.\n4. Governance\nGovernance is the safety net and the brakes.\nIt covers:\n- rules for data access and visibility\n- validation and quality checks on retrieved context\n- update policies so stale data does not quietly undermine answers\n- controls over what the LLM can retrieve and reveal to which user\nFor enterprise apps, this is non-negotiable. Governance is where you encode who is allowed to see what, how PII is treated, what gets logged, and where human approval is required.\nIn other words, governance is how context engineering keeps powerful LLMs inside the bounds your organisation can actually accept.\nContext Engineering is Cross-Functional by Design\nIt is easy to think of context engineering as something you only need for developer-facing tools or technical workflows. In reality, it becomes even more important when your end users sit in marketing, sales, HR, finance, or operations.\nA few examples:\n- A marketing assistant that suggests next-best campaigns needs to know which audiences are already saturated, which offers are allowed in each region, and which channels are currently under a freeze.\n- A sales copilot drafting proposals needs to understand account history, current commercial terms, and which concessions require manager approval.\n- An HR assistant answering benefits questions needs to apply different rules by country, role, and contract type without leaking sensitive data.\n- A medical research helper needs to respect study protocols, inclusion and exclusion criteria, and regulatory boundaries when suggesting interpretations.\n- A fraud-review assistant must see transaction graphs, device histories, and past cases together to avoid either blocking good customers or waving through risky ones.\nAll of these examples rely on the same underlying capability. The model must see the right slice of organisational knowledge, structured in a way that reflects how the business actually works, and scoped according to who is asking.\nThat is what context engineering delivers.\nA Concrete Example: Context Engineering in Action\nImagine an internal support agent with access to an identity system, a ticketing tool, and a knowledge base.\nA manager types:\nDisable access for the contractor who left last week.\nA naive agentic setup might expose all tools at once and let the LLM decide what to do. This is where mistakes multiply. The model may:\n- disable the wrong identity because two names are similar\n- pull HR details it should never see\n- infer that a bulk action is needed\n- skip the organisation’s change-control rules\nA good context engineering setup changes the workflow:\n- First, it resolves the entity, cross-checking identity records with contract end dates and manager ownership.\n- Then it retrieves the relevant policy that governs off-boarding.\n- It validates that the requester is allowed to initiate the action.\n- Only then does it make the tool available for execution.\nThis does not require a superhuman model. It requires a system that controls context and tool availability based on structured understanding.\nWhy GraphRAG is a Practical Context Engineering Technique\nTraditional RAG is effective when the question is mostly abou",
+            "passed": true,
+            "gate_reason": ""
+          }
+        ]
+      },
+      "metadata": {
+        "expected_concept": "Agent Memory",
+        "sequence": 13,
+        "injected_irrelevant_count": 2,
+        "injected_from": "Context Engineering",
+        "notes": "Injected 2 Context Engineering resources. Reranker should drop them."
+      }
+    },
+    {
+      "id": "hrk_hallucinations_known_bad",
+      "description": "HR manager (Japanese), AI course — Hallucinations (M5, seq 5). KNOWN-BAD CASE: pre-existing workspace output with documented flaws. Image is a medical/psychiatric symptom diagram (not an AI diagram). Guided exercise explicitly uses the wrong comparison file (flex-time source for an employee-monitoring question). Use to calibrate judge strictness.",
+      "input": {
+        "profile": {
+          "name": "HRK",
+          "language_prompt": "Write all content in Japanese, her native language. Retain English technical terms in their original form, immediately followed by a Japanese gloss in parentheses. Avoid overly formal academic register.",
+          "background": "HR manager with 8 years experience at a multinational corporation, no technical background",
+          "domain": "human resources, talent management, employment law, corporate training",
+          "course_topic": "AI for professional use (tokens, prompts, transformers, context engineering, tool use, RAG, chunking, context window, CoT, meta prompting, hallucinations, temperature, long running agents, agent memory, plan-implement-verify, etc...)",
+          "vfs_domain_assets": [
+            "employee_profiles",
+            "job_descriptions",
+            "performance_reviews"
+          ],
+          "domain_agents": [
+            {
+              "id": "sick_days_db",
+              "description": "Records employee sick days",
+              "tools": [
+                "read_sick_days",
+                "add_sick_day",
+                "remove_sick_day"
+              ],
+              "params": [
+                {
+                  "name": "employee_id",
+                  "description": "Employee identifier"
+                },
+                {
+                  "name": "date",
+                  "description": "Date of the sick day to add or remove, YYYY-MM-DD, only for adding or removing"
+                }
+              ]
+            },
+            {
+              "id": "pay_database",
+              "description": "retrieves employee pay history  ",
+              "tools": [
+                "read_pay_history"
+              ],
+              "params": [
+                {
+                  "name": "employee_id",
+                  "description": "Employee identifier"
+                }
+              ]
+            }
+          ]
+        },
+        "module": {
+          "id": "M5",
+          "title": "AIの誤情報：ハルシネーション",
+          "description": "AIモデルが生成する可能性のある、もっともらしいが事実に反する情報（ハルシネーション）とその原因について学びます。",
+          "concept": "Hallucinations",
+          "sequence": 5
+        },
+        "concept": {
+          "name": "Hallucinations",
+          "description": "When an AI model generates plausible-sounding but factually incorrect or nonsensical information. This is a common issue, especially when the model lacks sufficient or accurate data.",
+          "domain_examples": [
+            "spotting an AI fabricating a non-existent HR policy or legal precedent",
+            "identifying when an AI confidently provides incorrect information about employee benefits eligibility",
+            "recognizing an AI inventing details about a past company event or policy change"
+          ],
+          "domain_exercises": [
+            "prompt an AI with a question about a niche employment law topic and check its answer against reliable sources",
+            "ask an AI to describe a fictional HR scenario and see if it introduces fabricated details"
+          ],
+          "tags": [
+            "accuracy",
+            "reliability",
+            "error",
+            "llm"
+          ],
+          "references": [],
+          "prerequisite_concepts": [
+            "Prompt"
+          ]
+        },
+        "alignment_rows": [
+          {
+            "concept": "Agent Memory",
+            "means": [
+              "Read source on agent memory mechanisms (エージェントメモリメカニズムに関する資料を読む)",
+              "Compare agents with and without memory in multi-turn conversations (マルチターンの会話でメモリを持つエージェントと持たないエージェントを比較する)",
+              "Guided exercise: Configure an agent to recall previous interaction details during a simulated performance review (シミュレートされたパフォーマンスレビュー中に以前の対話の詳細を思い出すようにエージェントを設定するガイド付き演習)"
+            ],
+            "learner_action": "パフォーマンスレビュー中に以前の対話の詳細を思い出すようにエージェントを設定する",
+            "outcome": "AIエージェントが過去の情報を記憶、想起、活用して、より一貫性のある対話を維持できる能力を説明できる"
+          },
+          {
+            "concept": "Chain-of-Thought (CoT) Prompting",
+            "means": [
+              "Read source on CoT prompting (CoTプロンプティングに関する資料を読む)",
+              "Compare standard prompts vs. CoT prompts for problem-solving (問題解決のための標準プロンプトとCoTプロンプトを比較する)",
+              "Guided exercise: Apply CoT prompting to a complex HR policy interpretation task (複雑な人事ポリシー解釈タスクにCoTプロンプティングを適用するガイド付き演習)"
+            ],
+            "learner_action": "複雑な人事ポリシー解釈タスクにCoTプロンプティングを適用する",
+            "outcome": "複雑な問題を解決するために、段階的な推論を促すCoTプロンプトを作成できる"
+          },
+          {
+            "concept": "Chunking",
+            "means": [
+              "Read source on text chunking strategies (テキストチャンキング戦略に関する資料を読む)",
+              "CCQ on optimal chunk size for different tasks (異なるタスクに対する最適なチャンクサイズに関する理解度確認クイズ)",
+              "Free exercise: Chunk a long HR policy document for analysis using the chunking tool (チャンキングツールを使用して分析のために長い人事ポリシー文書をチャンク化する自由演習)"
+            ],
+            "learner_action": "長い人事ポリシー文書を分析のためにチャンク化する",
+            "outcome": "大量のテキストデータを管理可能なチャンクに効果的に分割できる"
+          },
+          {
+            "concept": "Context Engineering",
+            "means": [
+              "Read source on context engineering principles (コンテキストエンジニアリングの原則に関する資料を読む)",
+              "Analyze case studies of effective context engineering in HR AI applications (人事AIアプリケーションにおける効果的なコンテキストエンジニアリングのケーススタディを分析する)",
+              "Guided exercise: Design and refine prompts with relevant data for employee onboarding scenario using sensor_agent (sensor_agentを使用して従業員のオンボーディングシナリオのための関連データでプロンプトを設計および改良するガイド付き演習)"
+            ],
+            "learner_action": "従業員のオンボーディングシナリオのためのプロンプトを設計および改良する",
+            "outcome": "AIモデルのパフォーマンスを向上させるために、プロンプトとデータ入力を効果的に構造化およびフォーマットできる"
+          },
+          {
+            "concept": "Context Window",
+            "means": [
+              "Read source on context window limitations (コンテキストウィンドウの制限に関する資料を読む)",
+              "CCQ on token limits and their impact (トークン制限とその影響に関する理解度確認クイズ)",
+              "Exercise: Experiment with input length to observe context window effects (コンテキストウィンドウの効果を観察するために、入力長の実験を行う)"
+            ],
+            "learner_action": "入力長を変更してコンテキストウィンドウの効果を観察する",
+            "outcome": "AIモデルのコンテキストウィンドウの制限を理解し、それが応答にどのように影響するかを説明できる"
+          },
+          {
+            "concept": "Hallucinations",
+            "means": [
+              "Read source on AI hallucinations (AIハルシネーションに関する資料を読む)",
+              "Analyze examples of AI-generated hallucinations in HR contexts (人事の文脈におけるAI生成ハルシネーションの例を分析する)",
+              "Guided exercise: Identify potential hallucinations in AI responses using fact-checking (事実確認を使用してAI応答における潜在的なハルシネーションを特定するガイド付き演習)"
+            ],
+            "learner_action": "AI応答における潜在的なハルシネーションを特定する",
+            "outcome": "AIハルシネーションを認識し、その原因と潜在的な影響を説明できる"
+          },
+          {
+            "concept": "Long-Running Agents",
+            "means": [
+              "Read source on long-running agents (長期実行エージェントに関する資料を読む)",
+              "Analyze scenarios where long-running agents are beneficial in HR (人事における長期実行エージェントが有益なシナリオを分析する)",
+              "Guided exercise: Set up a simple long-running agent to monitor employee training completion over a week (1週間にわたる従業員のトレーニング完了を監視するために、簡単な長期実行エージェントを設定するガイド付き演習)"
+            ],
+            "learner_action": "従業員のトレーニング完了を監視するために長期実行エージェントを設定する",
+            "outcome": "複数のステップや対話にわたるタスクを実行できる長期実行エージェントの概念を理解し、その利点を説明できる"
+          },
+          {
+            "concept": "Meta Prompting",
+            "means": [
+              "Read source on meta-prompting techniques (メタプロンプティング技術に関する資料を読む)",
+              "Interactive exercise: Use an AI agent to generate prompts for specific HR tasks (特定のHRタスクのプロンプトを生成するためにAIエージェントを使用するインタラクティブ演習)",
+              "Guided exercise: Refine AI-generated prompts for better performance in talent acquisition using prompt engineering principles (人材獲得におけるパフォーマンス向上のためにAI生成プロンプトを改良するガイド付き演習)"
+            ],
+            "learner_action": "人材獲得のためのAI生成プロンプトを改良する",
+            "outcome": "プロンプトエンジニアリングプロセスを支援するためにメタプロンプティングを活用できる"
+          },
+          {
+            "concept": "Plan-Implement-Verify (PIV) Loop",
+            "means": [
+              "Read source on the PIV framework (PIVフレームワークに関する資料を読む)",
+              "Analyze case studies of autonomous agents using PIV (PIVを使用した自律エージェントのケーススタディを分析する)",
+              "Design exercise: Outline a PIV loop for an AI agent to automate employee onboarding process (従業員のオンボーディングプロセスを自動化するためにAIエージェントのPIVループの概要を説明する設計演習)"
+            ],
+            "learner_action": "従業員のオンボーディングプロセスを自動化するためのPIVループを設計する",
+            "outcome": "AIエージェントが自律的にタスクを実行するためのPIVフレームワークを設計および説明できる"
+          },
+          {
+            "concept": "Prompt",
+            "means": [
+              "Read source on prompt engineering basics (プロンプトエンジニアリングの基本に関する資料を読む)",
+              "Interactive exercise: Write prompts for different HR scenarios (異なる人事シナリオに対応するプロンプトを作成するインタラクティブ演習)",
+              "Critique example prompts for clarity and effectiveness (明確さと効果性のためにプロンプトの例を評価する)"
+            ],
+            "learner_action": "人事シナリオに基づいた効果的なプロンプトを作成する",
+            "outcome": "明確で効果的なAIプロンプトを作成し、AIの応答をガイドできる"
+          },
+          {
+            "concept": "Retrieval-Augmented Generation (RAG)",
+            "means": [
+              "Read source on RAG principles and benefits (RAGの原則と利点に関する資料を読む)",
+              "Demonstration: Use RAG to answer questions based on a provided HR knowledge base (提供された人事ナレッジベースに基づいて質問に回答するためにRAGを使用するデモンストレーション)",
+              "Free exercise: Build a RAG pipeline to retrieve information from employee handbooks using list_files and read_file (list_filesおよびread_fileを使用して従業員ハンドブックから情報を取得するためにRAGパイプラインを構築する自由演習)"
+            ],
+            "learner_action": "従業員ハンドブックから情報を取得するためにRAGパイプラインを構築する",
+            "outcome": "外部データソースを活用して、より正確で情報に基づいたAI応答を生成するためにRAGを実装できる"
+          },
+          {
+            "concept": "Temperature",
+            "means": [
+              "Read source on the temperature parameter (温度パラメータに関する資料を読む)",
+              "Interactive exercise: Adjust temperature and observe changes in AI output for creative writing tasks (クリエイティブライティングタスクのAI出力の変化を観察するために、温度を調整するインタラクティブ演習)",
+              "Compare AI responses generated with different temperature settings (異なる温度設定で生成されたAI応答を比較する)"
+            ],
+            "learner_action": "温度設定を変更してAI応答の創造性を調整する",
+            "outcome": "温度パラメータを調整して、AIの応答の創造性と一貫性を制御できる"
+          },
+          {
+            "concept": "Tokens",
+            "means": [
+              "Read source on tokenisation (トークン化に関する資料を読む)",
+              "CCQ on token boundaries (トークン境界に関する理解度確認クイズ)",
+              "Exercise: Count tokens in HR policy documents using a tokenizer tool (トークナイザーツールを使用して人事ポリシー文書のトークン数を数える演習)"
+            ],
+            "learner_action": "HRポリシー文書のトークン数を正確に数える",
+            "outcome": "トークン化の基本を理解し、HR関連文書におけるトークン数を推定できる"
+          },
+          {
+            "concept": "Tool Use",
+            "means": [
+              "Read source on AI tool integration (AIツール統合に関する資料を読む)",
+              "Demonstration: Use sick_days_db agent to query employee absence data (従業員の欠勤データを照会するためにsick_days_dbエージェントを使用するデモンストレーション)",
+              "Guided exercise: Use pay_database agent to retrieve employee pay history (従業員の給与履歴を取得するためにpay_databaseエージェントを使用するガイド付き演習)"
+            ],
+            "learner_action": "pay_databaseエージェントを使用して従業員の給与履歴を取得する",
+            "outcome": "AIモデルが外部ツール（データベースなど）と連携して、特定のデータやアクションを実行できる"
+          },
+          {
+            "concept": "Transformers",
+            "means": [
+              "Read source on Transformer architecture (トランスフォーマーアーキテクチャに関する資料を読む)",
+              "Watch video explaining attention mechanisms (注意メカニズムを解説するビデオを視聴する)",
+              "Guided exercise: Analyze a simple sentence's attention weights with a visualization tool (可視化ツールを使用して簡単な文の注意の重みを分析するガイド付き演習)"
+            ],
+            "learner_action": "簡単な文の注意の重みを分析する",
+            "outcome": "トランスフォーマーアーキテクチャの基本と注意メカニズムの役割を説明できる"
+          }
+        ],
+        "resource_candidates": [
+          {
+            "url": "https://medium.com/@nirdiamant21/llm-hallucinations-explained-8c76cdd82532",
+            "type": "page",
+            "title": "LLM Hallucinations Explained - Medium",
+            "one_liner": "Explains AI hallucinations as plausible but untrue LLM outputs.",
+            "summary_200": "A clear overview of what LLM hallucinations are, why they occur, and how they manifest in practice.",
+            "full_text": "",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.barclaydamon.com/news/cybersecurity-law-strategy-when-ai-gets-it-wrong-managing-the-legal-risk-of-hallucinations-in-business-decision-making",
+            "type": "page",
+            "title": "When AI Gets It Wrong: Managing the Legal Risk of Hallucinations",
+            "one_liner": "Explores legal risks when businesses rely on AI-generated hallucinations.",
+            "summary_200": "Discusses governance and verification strategies to mitigate legal exposure from AI hallucinations in business decision-making contexts.",
+            "full_text": "",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://www.youtube.com/watch?v=TeQDr4DkLYo",
+            "type": "video",
+            "title": "Why LLMs get dumb (Context Windows Explained)",
+            "one_liner": "Explains how context window limits contribute to LLM errors and hallucinations.",
+            "summary_200": "Video walkthrough of context windows and how limited memory causes LLMs to lose track and generate inaccurate content.",
+            "full_text": "",
+            "passed": true,
+            "gate_reason": ""
+          },
+          {
+            "url": "https://images.squarespace-cdn.com/content/v1/64aa25ba0f9b2a46585e0148/8c59f90a-19b0-463c-b4f2-b32ceeb1eea4/Symptoms+Comparison+Delusions+vs+Hallucinations.jpg?format=2500w",
+            "type": "image",
+            "title": "Symptoms Comparison: Delusions vs Hallucinations (medical diagram)",
+            "one_liner": "Medical diagram comparing delusions and hallucinations as psychological symptoms.",
+            "summary_200": "A clinical chart comparing delusions and hallucinations — a psychology/psychiatry diagram with no connection to AI or LLMs.",
+            "full_text": "",
+            "passed": true,
+            "gate_reason": ""
+          }
+        ],
+        "forced_output": {
+          "module_id": "M5",
+          "markdown": "# モジュール 5: AIの誤情報：ハルシネーション\n\n## 問題 (The Problem)\n\nあなたは、新しいリモートワークポリシーに関する従業員からの問い合わせに対応しています。AIアシスタントにポリシーの要点を要約させましたが、その内容には、実際には存在しない「週4日勤務のオプション」についての言及が含まれていました。また、別の機会に、AIは過去の年次休暇ポリシーの変更について、会社が実際に行ったものとは異なる日付と詳細を提供しました。AIが提供する情報が常に正確であるとは限らない場合、どのようにしてその誤りを特定し、信頼できる情報源を確認すればよいのでしょうか？\n\n## 仕組み (How It Works)\n\nAI、特に大規模言語モデル（LLM）は、学習したデータに基づいてもっともらしい文章を生成しますが、その情報が常に事実に基づいているとは限りません。この、もっともらしく聞こえるが事実に反する、あるいは意味をなさない情報を「ハルシネーション（hallucination）」と呼びます。これは、AIが学習データにない情報について質問された場合や、データが不十分、あるいは矛盾している場合に発生しやすくなります。\n\n例えば、人事ポリシーに関する質問で、AIが「当社の最新のフレックスタイムポリシーでは、従業員は週に3日、完全にリモートで勤務することができます」と回答したとします。しかし、実際のポリシーでは、リモートワークは週1日までと定められている場合、このAIの回答はハルシネーションです。AIは、あたかもそれが事実であるかのように自信を持って回答するため、注意が必要です。\n\nこれは、AIが「文脈ウィンドウ（context window）」と呼ばれる、一度に処理できる情報量に制限があることとも関連しています。文脈ウィンドウを超えると、AIは会話の初期の部分を「忘れ」、不正確な情報や矛盾した情報を生成する可能性があります。したがって、AIが生成した情報は、特に重要な決定や従業員への通知に使用する前に、必ず信頼できる情報源（公式の社内文書、法的なガイドラインなど）で検証することが不可欠です。\n\n![A person with a shadowed figure behind them appears to be experiencing hallucinations related to sensory perception.](https://images.squarespace-cdn.com/content/v1/64aa25ba0f9b2a46585e0148/8c59f90a-19b0-463c-b4f2-b32ceeb1eea4/Symptoms+Comparison+Delusions+vs+Hallucinations.jpg?format=2500w)\n\n## 資料 (Sources)\n\n*   [LLM Hallucinations Explained - Medium](https://medium.com/@nirdiamant21/llm-hallucinations-explained-8c76cdd82532) — このMediumの記事は、AIハルシネーションをLLMのもっともらしいが真実ではない出力として明確に説明しており、専門家が基本的な理解を得るのに役立ちます。\n*   [Cybersecurity Law & Strategy, \"When AI Gets It Wrong: Managing the Legal Risk of Hallucinations in Business Decision-Making\"|Barclay Damon](https://www.barclaydamon.com/news/cybersecurity-law-strategy-when-ai-gets-it-wrong-managing-the-legal-risk-of-hallucinations-in-business-decision-making) — この記事は、ビジネスが「ハルシネーション」（不正確な情報）を含むAI生成出力に依存することによって直面する法的リスクを探り、ガバナンスと検証の重要性を強調しています。\n*   [Why LLMs get dumb (Context Windows Explained)](https://www.youtube.com/watch?v=TeQDr4DkLYo) — このビデオは、LLMのコンテキストウィンドウとトークンを説明し、限られた記憶が拡張された対話におけるAIのパフォーマンスにどのように影響するかを示しています。\n\n## 理解度確認 (Check Your Understanding)\n\n1.  人事ポリシーに関するAIの回答が、実際には存在しない「特別休暇」について言及していた場合、それはなぜハルシネーションと見なされるのでしょうか？\n2.  AIが過去のイベントについて、実際の日付とは異なる日付を自信を持って提示した場合、それはどのような問題を示唆していますか？\n\n## ガイド付き演習 (Guided Exercise)\n\nこの演習では、AIが提供する情報が正確かどうかを確認するために、信頼できる情報源と比較する方法を学びます。\n\n*   **開始状態**:\n    *   エージェント: `general_agent`\n    *   ファイルを開く: `/data/M5/employment_law_niche_question.txt`\n*   **手順**:\n    1.  `/data/M5/employment_law_niche_question.txt` ファイルの内容を読み、AIに質問するための具体的な質問を特定します。このファイルには、特定の州における「従業員の監視に関する最新の法的要件」についての質問が含まれています。\n    2.  `general_agent` を使用して、ファイルの内容から抽出した質問をAIに投げかけます。例えば、「[特定の州名]における従業員の監視に関する最新の法的要件は何ですか？」のように質問します。\n    3.  AIが生成した回答を注意深く読みます。\n    4.  次に、`/data/M5/reliable_source_flex_time.txt` ファイルの内容を読みます。これは、フレックスタイムに関する信頼できる情報源として提供されています。\n    5.  AIが生成した回答と、`/data/M5/reliable_source_flex_time.txt` の情報（この場合はフレックスタイムに関するものですが、演習の目的は比較方法を学ぶことです）を比較し、AIの回答に不正確な点や、信頼できる情報源に記載されていない情報がないか確認します。\n*   **期待される結果**:\n    AIが、質問された従業員監視法に関する情報について、もっともらしく聞こえるが不正確な、あるいは信頼できる情報源には見られない詳細を生成していることを確認します。また、信頼できる情報源と比較することで、AIの回答のどこが事実と異なっているかを特定できるはずです。\n\n## 自分でやってみよう (Try It Yourself)\n\nこの演習では、AIが架空のシナリオを生成する際に、どのように事実に基づかない詳細を組み込む可能性があるかを調査します。\n\n*   **開始状態**:\n    *   エージェント: `general_agent`\n    *   ファイルを開く: `/data/M5/fictional_hr_scenario_prompt.txt`\n*   **手順**:\n    1.  まず、AIにどのような架空の人事シナリオを生成させたいか、そしてそのシナリオにおいて「成功」と見なす基準（例：AIが生成した架空のポリシーの詳細が、現実的で一貫性があるか、または特定の要素が欠けているか）を明確に定義してください。\n    2.  `/data/M5/fictional_hr_scenario_prompt.txt` ファイルの内容を参考に、`general_agent` を使用して、AIに架空の人事シナリオ（例：「新しいメンターシッププログラムの導入に関する社内通達」）を生成するように指示するプロンプトを作成します。\n    3.  AIが生成したシナリオを注意深く読み、事前に定義した成功基準に基づいて評価します。架空の要素（例：存在しない部署名、非現実的な導入スケジュール、矛盾したプログラム内容など）が紛れ込んでいないかを確認してください。\n    4.  必要に応じて、AIの応答を改善するためにプロンプトを調整し、再度試行します。\n\n**うまくいきましたか？**\n*   [ ] AIは、架空のシナリオ内に、現実的でない、または矛盾した人事関連の詳細（例：架空のポリシー、部署、イベントなど）を少なくとも2つ生成しましたか？\n*   [ ] AIの生成した架空のシナリオを評価する際に、手動での修正や追加の指示は必要でしたか？（目標：≤2回）\n*   [ ] 一人の人事担当者として、このAIが生成した架空のシナリオは、AIのハルシネーションの可能性を理解する上で、もっともらしく、かつ示唆に富むものでしたか？",
+          "resource_urls": [
+            "https://images.squarespace-cdn.com/content/v1/64aa25ba0f9b2a46585e0148/8c59f90a-19b0-463c-b4f2-b32ceeb1eea4/Symptoms+Comparison+Delusions+vs+Hallucinations.jpg?format=2500w",
+            "https://imgv2-1-f.scribdassets.com/img/document/718076587/original/13f4c08340/1?v=1",
+            "https://i.ytimg.com/vi/d8_qfX_N7Ow/maxresdefault.jpg?sqp=-oaymwEmCIAKENAF8quKqQMa8AEB-AH-CYAC0AWKAgwIABABGGUgZShlMA8=&rs=AOn4CLBHklhLzWIztIJkafGfY7Aw0grIZw",
+            "https://cdn.mdedge.com/files/s3fs-public/CP02210041_t1.png",
+            "https://m.media-amazon.com/images/I/714k7Gl5bWL._SL1500_.jpg",
+            "https://images.ctfassets.net/lzny33ho1g45/19ZPOF5tZe34iUxJf5B77T/4eb520c8075a079d1eca9e18f4a43115/Group_12757.jpeg",
+            "https://www.traliant.com/wp-content/uploads/2025/05/ELF-Demo_website-1-1.png"
+          ],
+          "vfs_files": [
+            {
+              "path": "/data/M5/employment_law_niche_question.txt",
+              "content": "日本の労働基準法における、フレックスタイム制の清算期間の上限はどのくらいですか？また、その期間中に労働者が取得できる休日に関する特別な規定はありますか？"
+            },
+            {
+              "path": "/data/M5/fictional_hr_scenario_prompt.txt",
+              "content": "ある多国籍企業で、リモートワーク制度の導入を検討しています。従業員は日本、アメリカ、ドイツに居住しています。この制度を導入するにあたり、各国の労働法や税制の違いを考慮する必要があります。特に、従業員の福利厚生（健康保険、年金など）や、企業が負担すべき社会保険料について、どのような点に注意すべきか、AIに説明を求めてください。"
+            },
+            {
+              "path": "/data/M5/reliable_source_flex_time.txt",
+              "content": "日本の労働基準法におけるフレックスタイム制の清算期間の上限は、原則として1ヶ月です。ただし、労使協定により最長3ヶ月まで延長することが可能です。この期間中に労働者が取得できる休日については、法定休日（週1日または4週4日）の取得義務は清算期間全体で満たせばよく、個別の週ごとに必ずしも法定休日を付与する必要はありません。ただし、労働者の健康に配慮し、適切な休息が確保されるようにする必要があります。"
+            }
+          ]
+        }
+      },
+      "metadata": {
+        "expected_concept": "Hallucinations",
+        "sequence": 5,
+        "is_known_bad_case": true,
+        "expected_low_scores": [
+          "image_relevance < 0.5 — medical hallucination photo, not an AI diagram",
+          "exercise_chain < 0.7 — guided exercise uses wrong comparison file (flex-time vs employee monitoring)"
+        ],
+        "notes": "forced_output bypasses generation; the pre-existing M5.json is scored directly. If the judge gives this case high scores on image_relevance or exercise_chain, the prompts need stricter anchors."
+      }
+    }
+  ]
+}

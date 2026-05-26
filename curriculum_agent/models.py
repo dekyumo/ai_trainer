@@ -3,7 +3,6 @@ Shared Pydantic models for the AI Trainer curriculum harness.
 """
 
 from __future__ import annotations
-from typing import Literal
 from pydantic import BaseModel, Field
 
 
@@ -25,10 +24,19 @@ class DomainAgentSpec(BaseModel):
 
 class LearnerProfile(BaseModel):
     name: str
+    native_language_code: str = "en"   # ISO 639-1 code, e.g. "th", "ja", "en"
     language_prompt: str
     background: str
     domain: str
     course_topic: str
+    search_qualifier: str = ""
+    # Short native-language phrase prepended to every concept query to anchor it in the
+    # right subject area. e.g. "生成AI" for a Japanese AI learner, "AI ใช้งาน" for Thai.
+    # Keeps generic concept names (chunking, hallucination, temperature…) unambiguous.
+    domain_qualifier: str = ""
+    # Short native-language phrase that replaces the full domain string in Pass-B
+    # (authentic domain document) searches. e.g. "人事管理" or "製粉業".
+    # Should be 2–4 words; Tavily recommends focused queries under 400 chars.
     vfs_domain_assets: list[str] = Field(default_factory=list)
     domain_agents: list[DomainAgentSpec] = Field(default_factory=list)
 
@@ -36,6 +44,8 @@ class LearnerProfile(BaseModel):
 # ---------------------------------------------------------------------------
 # Research / search results
 # ---------------------------------------------------------------------------
+
+from typing import Literal
 
 ResourceType = Literal["webpage", "youtube", "image", "book"]
 
@@ -52,14 +62,12 @@ class Resource(BaseModel):
 # Concepts
 # ---------------------------------------------------------------------------
 
-BloomLevel = Literal["remember", "understand", "apply", "analyse", "evaluate", "create"]
-
-
 class Concept(BaseModel):
     name: str
+    name_native: str | None = None            # concept name as a native-language search phrase; None for English learners
     description: str                          # technical definition of the concept
-    domain_examples: list[str] = Field(default_factory=list) # concrete illustrations in the learner's own domain
-    domain_exercises: list[str] = Field(default_factory=list) # hands-on tasks grounded in the domain
+    domain_examples: list[str] = Field(default_factory=list)  # seeds: how the concept appears in the learner's domain work
+    domain_exercises: list[str] = Field(default_factory=list) # seeds: hands-on tasks grounded in the domain
     tags: list[str] = Field(default_factory=list)
     references: list[Resource] = Field(default_factory=list)
     prerequisite_concepts: list[str] = Field(default_factory=list)
@@ -71,40 +79,26 @@ class Concept(BaseModel):
 
 class AlignmentRow(BaseModel):
     concept: str
-    means: list[str]    # ordered sequence of learning activities for this concept (e.g. video → reading → playground exercise)
-    learner_action: str
-    outcome: str
-
-
-MaterialSpecType = Literal["pdf", "fake_doc", "tool_spec", "agent_spec"]
-
-
-class MaterialSpec(BaseModel):
-    type: MaterialSpecType
-    id: str
-    description: str
-    related_concepts: list[str] = Field(default_factory=list)
+    means: list[str]       # ordered teaching activities for this concept
+    learner_action: str    # what the learner concretely does at the end
+    outcome: str           # measurable learning outcome
 
 
 class Module(BaseModel):
     id: str
     title: str
     description: str
-    concepts: list[str]       # concept names
-    sequence: int
-    bloom_level: BloomLevel   # culminating cognitive demand for this module
-    # Modules must form an ascending arc across the course:
-    # early modules → remember/understand; mid → apply/analyse; late → evaluate/create
+    concept: str      # single concept this module teaches (one module per concept)
+    sequence: int     # ordering within the course (foundational concepts first)
 
 
 class CurriculumPlan(BaseModel):
     """
     Curriculum header — title and description only.
 
-    Modules, alignment rows, and materials are stored as individually
-    addressable documents in the WorkspaceStore. To read the full curriculum
-    use list_modules(), list_alignment_rows(), and list_materials() from
-    workspace_tools, or access them directly via WorkspaceStore.
+    Modules and alignment rows are stored as individually addressable documents
+    in the WorkspaceStore. To read the full curriculum combine
+    get_singleton(CurriculumPlan) with list_all(Module) and list_all(AlignmentRow).
     """
     title: str
     description: str
@@ -133,20 +127,21 @@ class JudgeVerdict(BaseModel):
 # Module content
 # ---------------------------------------------------------------------------
 
+class VFSFile(BaseModel):
+    path: str
+    content: str
+
+
 class ModuleContent(BaseModel):
     module_id: str
-    markdown: str         # full Markdown source
+    markdown: str                              # full Markdown with enforced section structure
     resource_urls: list[str] = Field(default_factory=list)
+    vfs_files: list[VFSFile] = Field(default_factory=list)  # files generated for this module's exercises
 
 
 # ---------------------------------------------------------------------------
 # Playground manifest (output consumed by the TypeScript playground)
 # ---------------------------------------------------------------------------
-
-class VFSFile(BaseModel):
-    path: str
-    content: str
-
 
 class PlaygroundManifest(BaseModel):
     domain: str
@@ -191,4 +186,42 @@ class RetrievedResource(BaseModel):
     full_text: str              # full page text / transcript / image caption
     passed: bool = True
     gate_reason: str = ""
-    # concept_tags removed — semantic search handles concept matching
+
+
+class ResourceRerankResult(BaseModel):
+    """LLM reranker output — selected URLs that are genuinely relevant to the module concept."""
+    selected_urls: list[str]
+
+
+# ---------------------------------------------------------------------------
+# Playground generation models
+# ---------------------------------------------------------------------------
+
+class ToolParam(BaseModel):
+    """A single parameter exposed by a domain tool to the LLM."""
+    name: str
+    description: str
+
+
+class ToolSpec(BaseModel):
+    """
+    Spec for one generated domain tool — produced by the clustering LLM call.
+    The Python generator templates this into a TypeScript AgentTool file.
+    """
+    tool_id: str           # e.g. "sensor_lookup"
+    agent_id: str          # which DomainAgentSpec owns this tool
+    label: str             # UI display label, e.g. "Sensor Data"
+    description: str       # seen by the LLM when deciding to call the tool
+    params: list[ToolParam]
+    assigned_files: list[str]  # VFS paths this tool reads
+    purpose: str           # brief justification for this assignment
+
+
+class PlaygroundClusterResult(BaseModel):
+    """
+    Output of the tool-file clustering LLM call.
+    Maps domain agents to their VFS files and generates their system prompts.
+    """
+    tool_specs: list[ToolSpec]
+    unassigned_files: list[str]        # VFS files not assigned to any tool
+    agent_system_prompts: dict[str, str]  # agent_id → full system prompt

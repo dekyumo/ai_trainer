@@ -1,101 +1,71 @@
 """
 Materials agent — phase 4.
 
-Takes a flat list of Modules (from the WorkspaceStore), queries the
-ResourceStore for relevant sources, and writes a complete Markdown study
-document per module in the learner's language(s).
+For each module (one concept per module), this agent:
+  1. Queries the ResourceStore for sources relevant to the concept
+  2. Generates VFS data files tailored to that module's exercises
+  3. Writes a structured Markdown module with fixed sections:
+       ## The Problem
+       ## How It Works
+       ## Sources
+       ## Check Your Understanding
+       ## Guided Exercise
+       ## Try It Yourself   (includes self-rubric: Did it work?)
 
-Also generates the playground manifest data (VFS fake files).
+VFS files from all modules are collected and merged into the PlaygroundManifest.
 """
 
 from __future__ import annotations
 
-import json
-
 from curriculum_agent.llm import chat
 from curriculum_agent.models import (
+    AlignmentRow,
     Concept,
     LearnerProfile,
     Module,
     ModuleContent,
     PlaygroundManifest,
+    ResourceRerankResult,
     VFSFile,
     VFSFilesResponse,
+)
+from curriculum_agent.prompts.materials import (
+    MODULE_WRITE_SYSTEM,
+    MODULE_WRITE_USER,
+    RERANK_SYSTEM,
+    RERANK_USER,
+    VFS_SYSTEM,
+    VFS_USER,
 )
 from curriculum_agent.resource_store import ResourceStore
 
 
-_SYSTEM = """\
-You are an expert educational content writer.
-Write a complete, rich study module in Markdown.
-Follow the language instructions precisely.
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
 
-The module has a TARGET BLOOM LEVEL (provided in the prompt). This determines the
-cognitive depth of the entire module:
-  - remember / understand → focus on clear explanations, definitions, analogies
-  - apply / analyse       → emphasise worked examples, comparison, decision-making
-  - evaluate / create     → learner designs, constructs, or critically judges something new;
-                            exercises must ask them to produce an artefact (a prompt,
-                            a pipeline, a specification, a workflow)
-
-Include:
-  - A motivating introduction anchored in the learner's professional domain
-  - For each concept: a technical explanation followed immediately by its domain examples
-    (provided in the prompt) — show exactly how the concept appears in the learner's work
-  - Hands-on exercises drawn from the domain_exercises provided, pitched at the module's
-    Bloom level — each exercise must be specific, actionable, and completable at the
-    learner's desk with realistic domain data
-  - Relevant resource links (YouTube videos, web pages) — use real URLs from the research
-  - A summary table of key terms
-Do NOT add any preamble or commentary outside the Markdown document.
-Do NOT use generic AI industry examples — every example must be grounded in the learner's domain.
-"""
-
-_REWRITE_SYSTEM = """\
-You are an expert educational content editor and rewriter.
-You will receive a study module that did not pass a quality review, along with the
-reviewer's detailed critique and concrete suggestions for improvement.
-
-Your task: rewrite the module to address EVERY point in the critique.
-Keep what works; improve or replace what does not.
-Do NOT simply paraphrase the existing text — make substantive changes where the
-critique calls for them.
-Follow the language instructions precisely.
-Do NOT add any preamble or commentary outside the Markdown document.
-"""
-
-_VFS_SYSTEM = """\
-You are generating realistic fake data files for an AI learning playground.
-The files will be used by learners experimenting with AI agents.
-Return ONLY valid JSON:
-{
-  "files": [
-    { "path": "/data/...", "content": "..." }
-  ]
-}
-Generate 3–6 files appropriate to the domain. Use realistic but entirely fictional data.
-Content may be CSV, plain text, or simple JSON strings.
-"""
-
-
-def _fmt_concept(c: "Concept") -> str:
-    """Format a concept with its technical description, domain examples, and exercises."""
-    lines = [f"- {c.name}: {c.description}"]
+def _fmt_concept(c: Concept) -> str:
+    lines = [f"Concept: {c.name}", f"Description: {c.description}"]
     if c.domain_examples:
-        lines.append(f"  Domain examples:")
-        lines.extend(f"    • {ex}" for ex in c.domain_examples)
+        lines.append("Domain examples (seeds — develop these, do not just repeat):")
+        lines.extend(f"  • {ex}" for ex in c.domain_examples)
     if c.domain_exercises:
-        lines.append(f"  Domain exercises:")
-        lines.extend(f"    • {ex}" for ex in c.domain_exercises)
+        lines.append("Domain exercises (seeds — make these concrete and executable):")
+        lines.extend(f"  • {ex}" for ex in c.domain_exercises)
     return "\n".join(lines)
 
 
+def _fmt_alignment_table(rows: list[AlignmentRow], current_concept: str) -> str:
+    lines = ["Full alignment table (other modules — do not repeat their exercise types):"]
+    for row in rows:
+        if row.concept == current_concept:
+            continue
+        means_str = " → ".join(row.means)
+        lines.append(f"  [{row.concept}] {means_str} | outcome: {row.outcome}")
+    return "\n".join(lines) if len(lines) > 1 else "(no other modules yet)"
+
+
 def _clean_markdown(md: str) -> str:
-    """
-    Trim excessive whitespace from Markdown table cells.
-    LLMs often pad table cells with spaces to visually align columns,
-    which can result in hundreds of kilobytes of whitespace.
-    """
     lines = []
     for line in md.splitlines():
         if "|" in line:
@@ -104,230 +74,322 @@ def _clean_markdown(md: str) -> str:
     return "\n".join(lines)
 
 
-def _build_research_context(
+def _fetch_candidates(
     store: ResourceStore,
-    concept_names: list[str],
-    domain: str,
-) -> tuple[str, str, str, list[str]]:
+    concept_name: str,
+) -> tuple[list, list]:
     """
-    Query the store for all concepts and build a two-tier research context.
-
-    Returns:
-        card_deck   — numbered one-liner list (all resources, up to 20)
-        detail_block — summary_200 for the top-6 by score (second disclosure tier)
-        image_block  — image entries with embed URL (passed images only)
-        ref_urls     — list of all cited URLs for ModuleContent
+    Query the resource store by concept name only (no domain suffix).
+    Returns (text_resources, image_resources) — up to 12 candidates, unfiltered.
     """
-    seen_urls: set[str] = set()
-    resources = []
+    seen: set[str] = set()
+    text_res, image_res = [], []
+    # Strip bilingual suffix for cleaner embedding match
+    clean_name = concept_name.split("(")[0].strip()
+    for _, r in store.search(clean_name, top_k=12):
+        if r.url in seen:
+            continue
+        seen.add(r.url)
+        if r.type == "image":
+            image_res.append(r)
+        else:
+            text_res.append(r)
+    return text_res, image_res
 
-    for concept_name in concept_names:
-        for _, r in store.search(f"{concept_name} {domain}", top_k=4):
-            if r.url not in seen_urls:
-                seen_urls.add(r.url)
-                resources.append(r)
 
-    text_results = [r for r in resources if r.type != "image"]
-    image_results = [r for r in resources if r.type == "image"]
+async def _rerank_resources(
+    concept: Concept,
+    candidates: list,
+    log_prefix: str,
+) -> list:
+    """
+    LLM reranking pass: given candidate resources, return only those relevant
+    to the concept. Makes one structured-output LLM call.
+    """
+    if not candidates:
+        return []
 
-    # Tier 1 — card deck (one-liners, up to 20)
-    card_lines: list[str] = []
-    for i, r in enumerate(text_results[:20], 1):
-        card_lines.append(f"[{i}] ({r.type}) {r.one_liner or r.title} — {r.url}")
-    card_deck = "\n".join(card_lines) if card_lines else "(no resources found)"
+    candidate_lines = "\n".join(
+        f"{i + 1}. [{r.title}]({r.url})\n   {r.summary_200 or r.one_liner or r.title}"
+        for i, r in enumerate(candidates)
+    )
 
-    # Tier 2 — detail block (summary_200 for top-6)
-    detail_parts: list[str] = []
-    for i, r in enumerate(text_results[:6], 1):
-        detail = r.summary_200 or r.full_text[:400]
-        detail_parts.append(f"[{i}] {r.title}\n{r.url}\n\n{detail}")
-    detail_block = "\n\n---\n\n".join(detail_parts) if detail_parts else ""
+    try:
+        result = await chat(
+            [
+                {"role": "system", "content": RERANK_SYSTEM.render()},
+                {
+                    "role": "user",
+                    "content": RERANK_USER.render(
+                        concept_name=concept.name,
+                        concept_description=concept.description,
+                        candidate_lines=candidate_lines,
+                    ),
+                },
+            ],
+            schema=ResourceRerankResult,
+            temperature=0.0,
+            max_tokens=500,
+            log_prefix=log_prefix,
+        )
+        selected = {url.strip() for url in result.selected_urls}
+        return [r for r in candidates if r.url in selected]
+    except Exception:
+        # Reranker failure is non-fatal — fall back to top-4 candidates
+        return candidates[:4]
 
-    # Image block — embeddable Markdown images
-    img_lines: list[str] = []
-    for r in image_results[:6]:
-        description = r.one_liner or r.title
-        img_lines.append(f"  ![{description}]({r.url})  ← {description}")
-    image_block = "\n".join(img_lines) if img_lines else ""
 
-    ref_urls = [r.url for r in resources]
-    return card_deck, detail_block, image_block, ref_urls
+# ---------------------------------------------------------------------------
+# VFS generation (per module)
+# ---------------------------------------------------------------------------
 
+async def _generate_module_vfs(
+    profile: LearnerProfile,
+    module: Module,
+    concept: Concept,
+    alignment_row: AlignmentRow | None,
+    log_prefix: str,
+) -> list[VFSFile]:
+    exercise_context = ""
+    if alignment_row:
+        exercise_context = (
+            f"Learning activities: {' → '.join(alignment_row.means)}\n"
+            f"Learner action: {alignment_row.learner_action}\n"
+        )
+
+    domain_exercises_block = "\n".join(f"  • {ex}" for ex in concept.domain_exercises)
+
+    response = await chat(
+        [
+            {"role": "system", "content": VFS_SYSTEM.render()},
+            {
+                "role": "user",
+                "content": VFS_USER.render(
+                    module_title=module.title,
+                    module_id=module.id,
+                    concept_name=concept.name,
+                    concept_description=concept.description,
+                    domain=profile.domain,
+                    background=profile.background,
+                    exercise_context=exercise_context,
+                    domain_exercises_block=domain_exercises_block,
+                ),
+            },
+        ],
+        schema=VFSFilesResponse,
+        temperature=0.5,
+        max_tokens=3000,
+        log_prefix=log_prefix,
+    )
+    return response.files
+
+
+# ---------------------------------------------------------------------------
+# Module writer
+# ---------------------------------------------------------------------------
 
 async def _write_module(
     profile: LearnerProfile,
     module: Module,
-    module_concepts: list[Concept],
-    store: ResourceStore,
-) -> ModuleContent:
-    card_deck, detail_block, image_block, ref_urls = _build_research_context(
-        store, module.concepts, profile.domain
+    concept: Concept,
+    text_candidates: list,
+    image_candidates: list,
+    alignment_rows: list[AlignmentRow],
+    vfs_files: list[VFSFile],
+    log_prefix: str,
+) -> str:
+    """Write the structured Markdown for one module. Returns the markdown string."""
+    # LLM reranking — keep only genuinely relevant resources
+    text_res = await _rerank_resources(concept, text_candidates, log_prefix)
+    image_res = image_candidates
+
+    # Sources section: title + URL + one_liner for reranked resources
+    sources_block = "\n".join(
+        f"- [{r.title}]({r.url}) — {r.one_liner or r.title}"
+        for r in text_res
+    ) or "(no sources found — draw on the concept description and domain context)"
+
+    # Detail block: summaries for writer background (not shown verbatim to learner)
+    detail_parts = [
+        f"[{i}] {r.title}\n{r.summary_200 or r.one_liner}"
+        for i, r in enumerate(text_res, 1)
+    ]
+    detail_block = "\n\n".join(detail_parts) if detail_parts else "(none)"
+
+    # VFS paths for the guided exercise
+    vfs_paths = "\n".join(f"  {f.path}" for f in vfs_files) or "  (no VFS files)"
+
+    # Images
+    raw_image_lines = "\n".join(
+        f"  ![{r.one_liner or r.title}]({r.url})" for r in image_res[:4]
+    )
+    image_block = (
+        f"=== IMAGES (embed where useful) ===\n{raw_image_lines}\n\n"
+        if raw_image_lines else ""
     )
 
-    concept_list = "\n".join(
-        _fmt_concept(c) for c in module_concepts
-    )
+    alignment_context = _fmt_alignment_table(alignment_rows, concept.name)
 
-    image_instruction = (
-        "\n\nAvailable images — embed with ![description](url) where pedagogically useful:\n"
-        + image_block
-    ) if image_block else ""
-
-    user_prompt = (
-        f"LANGUAGE INSTRUCTIONS: {profile.language_prompt}\n\n"
-        f"Learner: {profile.name}\n"
-        f"Background: {profile.background}\n"
-        f"Domain: {profile.domain}\n\n"
-        f"Module {module.sequence}: {module.title}\n"
-        f"Module description: {module.description}\n"
-        f"TARGET BLOOM LEVEL: {module.bloom_level.upper()} — pitch all explanations, "
-        f"examples, and exercises at this cognitive level.\n\n"
-        f"Concepts to teach (with domain grounding):\n{concept_list}\n\n"
-        f"RESOURCE OVERVIEW (all available sources):\n{card_deck}\n\n"
-        f"TOP RESOURCES — detailed summaries (cite and link these):\n{detail_block}"
-        f"{image_instruction}\n\n"
-        f"Write the complete study module Markdown now."
-    )
-
-    markdown = await chat(
+    return await chat(
         [
-            {"role": "system", "content": _SYSTEM},
-            {"role": "user", "content": user_prompt},
+            {"role": "system", "content": MODULE_WRITE_SYSTEM.render()},
+            {
+                "role": "user",
+                "content": MODULE_WRITE_USER.render(
+                    language_prompt=profile.language_prompt,
+                    learner_name=profile.name,
+                    background=profile.background,
+                    domain=profile.domain,
+                    sequence=module.sequence,
+                    module_title=module.title,
+                    module_description=module.description,
+                    concept_block=_fmt_concept(concept),
+                    sources_block=sources_block,
+                    detail_block=detail_block,
+                    vfs_paths=vfs_paths,
+                    image_block=image_block,
+                    alignment_context=alignment_context,
+                ),
+            },
         ],
         temperature=0.4,
         max_tokens=12000,
-    )
-
-    return ModuleContent(
-        module_id=module.id,
-        markdown=_clean_markdown(markdown),
-        resource_urls=ref_urls,
+        log_prefix=log_prefix,
     )
 
 
-async def rewrite_module(
-    profile: LearnerProfile,
-    module: Module,
-    module_concepts: list[Concept],
-    previous_content: ModuleContent,
-    critique: str,
-    suggestions: list[str],
-    store: ResourceStore,
-) -> ModuleContent:
-    """
-    Rewrite a module that failed the judge gate.
-    Passes the previous Markdown and the full critique so the LLM can make
-    targeted improvements rather than starting from scratch.
-    """
-    concept_list = "\n".join(_fmt_concept(c) for c in module_concepts)
-
-    suggestions_block = "\n".join(f"  • {s}" for s in suggestions) if suggestions else "  (see critique above)"
-
-    card_deck, detail_block, image_block, ref_urls = _build_research_context(
-        store, module.concepts, profile.domain
-    )
-    # Preserve any URLs from the previous version that aren't already included
-    for url in previous_content.resource_urls:
-        if url not in ref_urls:
-            ref_urls.append(url)
-
-    image_instruction = (
-        "\n\n=== AVAILABLE IMAGES ===\n"
-        + image_block
-    ) if image_block else ""
-
-    user_prompt = (
-        f"LANGUAGE INSTRUCTIONS: {profile.language_prompt}\n\n"
-        f"Learner: {profile.name}\n"
-        f"Background: {profile.background}\n"
-        f"Domain: {profile.domain}\n\n"
-        f"Module {module.sequence}: {module.title}\n"
-        f"Module description: {module.description}\n"
-        f"TARGET BLOOM LEVEL: {module.bloom_level.upper()}\n\n"
-        f"Concepts to teach (with domain grounding):\n{concept_list}\n\n"
-        f"=== REVIEWER CRITIQUE ===\n{critique}\n\n"
-        f"=== SUGGESTED IMPROVEMENTS ===\n{suggestions_block}\n\n"
-        f"=== PREVIOUS MODULE (rewrite this, addressing the critique) ===\n"
-        f"{previous_content.markdown}\n\n"
-        f"=== RESOURCE OVERVIEW ===\n{card_deck}\n\n"
-        f"=== TOP RESOURCES — detailed summaries ===\n{detail_block}"
-        f"{image_instruction}\n\n"
-        f"Rewrite the full module Markdown now, implementing relevant improvements."
-    )
-
-    markdown = await chat(
-        [
-            {"role": "system", "content": _REWRITE_SYSTEM},
-            {"role": "user", "content": user_prompt},
-        ],
-        temperature=0.4,
-        max_tokens=12000,
-    )
-
-    return ModuleContent(
-        module_id=module.id,
-        markdown=_clean_markdown(markdown),
-        resource_urls=ref_urls,
-    )
-
-
-async def _generate_vfs_files(
-    profile: LearnerProfile,
-) -> list[VFSFile]:
-    asset_types = ", ".join(profile.vfs_domain_assets) or "generic domain data"
-
-    user_prompt = (
-        f"Domain: {profile.domain}\n"
-        f"Course topic: {profile.course_topic}\n"
-        f"Background: {profile.background}\n"
-        f"Required asset types: {asset_types}\n\n"
-        f"Generate realistic fake data files a learner will use when practising AI agents. "
-        f"Include the types: {asset_types}."
-    )
-
-    response = await chat(
-        [
-            {"role": "system", "content": _VFS_SYSTEM},
-            {"role": "user", "content": user_prompt},
-        ],
-        schema=VFSFilesResponse,
-        temperature=0.5,
-        max_tokens=4000,
-    )
-    return response.files
-
+# ---------------------------------------------------------------------------
+# Public API
+# ---------------------------------------------------------------------------
 
 async def run_materials_agent(
     profile: LearnerProfile,
     modules: list[Module],
     concepts: list[Concept],
     store: ResourceStore,
+    alignment_rows: list[AlignmentRow],
     *,
+    log_prefix: str = "",
     verbose: bool = True,
-) -> tuple[list[ModuleContent], PlaygroundManifest]:
+) -> tuple[list[ModuleContent], PlaygroundManifest, dict[str, list]]:
     """
-    Write Markdown content for every module and generate playground VFS files.
-    Returns (module_contents, playground_manifest).
+    Write a structured Markdown module and generate VFS files for every module.
+
+    Returns (module_contents, playground_manifest, candidates_by_module_id).
+
+    candidates_by_module_id maps each module id to the flat list of
+    RetrievedResource objects (text + image) that were fetched for it.
+    The orchestrator uses this to construct ProdTrace objects without
+    needing to re-query the ResourceStore.
     """
+    _prefix = f"{log_prefix}-materials_agent" if log_prefix else "materials_agent"
     concept_by_name = {c.name: c for c in concepts}
-
+    row_by_concept = {r.concept: r for r in alignment_rows}
+    all_vfs: list[VFSFile] = []
     module_contents: list[ModuleContent] = []
-    for module in sorted(modules, key=lambda m: m.sequence):
-        module_concepts = [concept_by_name[n] for n in module.concepts if n in concept_by_name]
-        content = await _write_module(profile, module, module_concepts, store)
-        module_contents.append(content)
-        if verbose:
-            print(f"[materials_agent] Wrote module {module.id}: {len(content.markdown)} chars")
+    candidates_by_module: dict[str, list] = {}
 
-    vfs_files = await _generate_vfs_files(profile)
-    if verbose:
-        print(f"[materials_agent] Generated {len(vfs_files)} VFS files.")
+    def _resolve_concept(name: str) -> Concept | None:
+        """Exact match first, then case-insensitive prefix (handles bilingual names)."""
+        if name in concept_by_name:
+            return concept_by_name[name]
+        lower = name.lower()
+        for c in concepts:
+            if c.name.lower().startswith(lower) or lower.startswith(c.name.lower()):
+                return c
+        return None
+
+    for module in sorted(modules, key=lambda m: m.sequence):
+        concept = _resolve_concept(module.concept)
+        if concept is None:
+            if verbose:
+                print(f"[materials_agent] Skipping {module.id}: concept '{module.concept}' not found.")
+            continue
+
+        alignment_row = row_by_concept.get(module.concept)
+
+        # Fetch candidates once — used for writing, resource_urls, and trace capture
+        text_candidates, image_candidates = _fetch_candidates(store, concept.name)
+        candidates_by_module[module.id] = text_candidates + image_candidates
+
+        # Step 1: generate VFS files for this module's exercises
+        vfs_files = await _generate_module_vfs(profile, module, concept, alignment_row, _prefix)
+        all_vfs.extend(vfs_files)
+
+        # Step 2: write the module markdown (reranking happens inside)
+        markdown = await _write_module(
+            profile, module, concept,
+            text_candidates, image_candidates,
+            alignment_rows, vfs_files, _prefix,
+        )
+        ref_urls = [r.url for r in image_candidates]
+
+        content = ModuleContent(
+            module_id=module.id,
+            markdown=_clean_markdown(markdown),
+            resource_urls=ref_urls,
+            vfs_files=vfs_files,
+        )
+        module_contents.append(content)
+
+        if verbose:
+            print(
+                f"[materials_agent] {module.id}: {len(content.markdown):,} chars, "
+                f"{len(vfs_files)} VFS files."
+            )
 
     manifest = PlaygroundManifest(
         domain=profile.domain,
         course_topic=profile.course_topic,
-        vfs_files=vfs_files,
+        vfs_files=all_vfs,
         domain_agents=profile.domain_agents,
     )
 
-    return module_contents, manifest
+    return module_contents, manifest, candidates_by_module
+
+
+async def write_module_content(
+    profile: LearnerProfile,
+    module: Module,
+    concept: Concept,
+    resource_candidates: list,
+    alignment_rows: list[AlignmentRow],
+    *,
+    log_prefix: str = "",
+    verbose: bool = False,
+) -> ModuleContent:
+    """
+    Write one module from pre-fetched resource candidates — no ResourceStore required.
+
+    This is the pure entry point used by the eval harness. The caller supplies
+    resource_candidates (a flat list of RetrievedResource objects, typically the
+    top-12 from a prior Chroma search). Reranking, VFS generation, and module
+    writing all run here and are cached by the eval runner.
+
+    Production code should use run_materials_agent instead (which fetches candidates
+    from the ResourceStore automatically).
+    """
+    _prefix = f"{log_prefix}-materials_agent" if log_prefix else "materials_agent"
+
+    text_candidates = [r for r in resource_candidates if r.type != "image"]
+    image_candidates = [r for r in resource_candidates if r.type == "image"]
+    alignment_row = next((r for r in alignment_rows if r.concept == concept.name), None)
+
+    vfs_files = await _generate_module_vfs(profile, module, concept, alignment_row, _prefix)
+    markdown = await _write_module(
+        profile, module, concept,
+        text_candidates, image_candidates,
+        alignment_rows, vfs_files, _prefix,
+    )
+
+    if verbose:
+        print(f"[write_module_content] {module.id}: {len(markdown):,} chars, {len(vfs_files)} VFS files.")
+
+    return ModuleContent(
+        module_id=module.id,
+        markdown=_clean_markdown(markdown),
+        resource_urls=[r.url for r in image_candidates],
+        vfs_files=vfs_files,
+    )
+
+

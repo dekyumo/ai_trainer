@@ -21,7 +21,6 @@ from curriculum_agent.models import (
     Concept,
     CurriculumPlan,
     LearnerProfile,
-    MaterialSpec,
     Module,
     ModuleContent,
     PlaygroundManifest,
@@ -93,8 +92,8 @@ def get_curriculum_plan() -> dict | None:
     Retrieve the curriculum plan header (title and description).
 
     The 'full curriculum' is this header PLUS all modules, alignment rows, and
-    materials — call list_modules(), list_alignment_rows(), list_materials() for
-    the complete picture. Returns None if no plan has been created yet.
+    the complete picture — call list_modules() and list_alignment_rows() alongside.
+    Returns None if no plan has been created yet.
     """
     obj = _w().get_singleton(CurriculumPlan)
     return obj.model_dump() if obj else None
@@ -200,15 +199,14 @@ def list_modules() -> list[dict]:
     """
     List all curriculum modules in sequence order (compact view).
 
-    Returns: id, title, sequence, bloom_level, concepts (list of concept names).
+    Returns: id, title, sequence, concept (single concept name this module teaches).
     Use get_module(id) for the full module definition including description.
     Module IDs follow the pattern 'module_01', 'module_02', etc.
     This does NOT include written Markdown — use list_module_contents() for that.
     """
     items = sorted(_w().list_all(Module), key=lambda x: x[1].sequence)
     return [
-        {"id": id_, "title": m.title, "sequence": m.sequence,
-         "bloom_level": m.bloom_level, "concepts": m.concepts}
+        {"id": id_, "title": m.title, "sequence": m.sequence, "concept": m.concept}
         for id_, m in items
     ]
 
@@ -217,8 +215,8 @@ def get_module(module_id: str) -> dict | None:
     """
     Retrieve a module definition by ID (e.g. 'module_01').
 
-    Returns: id, title, description, concepts (list of concept names), sequence,
-    bloom_level (the module's target cognitive level).
+    Returns: id, title, description, concept (the single concept this module teaches),
+    sequence (position in the course).
     Does NOT include written Markdown — use get_module_content(module_id) for that.
     Returns None if not found.
     """
@@ -230,27 +228,19 @@ def upsert_module(
     id: str,
     title: str,
     description: str,
-    concepts: list[str],
+    concept: str,
     sequence: int,
-    bloom_level: str,
 ) -> dict:
     """
     Create or update a module definition.
 
     id should follow the pattern 'module_01', 'module_02', etc.
-    concepts is a list of concept names that this module teaches (must match
-    existing concept names). sequence determines the module's position in the
-    course (1-based integer).
-    bloom_level is the module's culminating cognitive demand — must be one of:
-    remember, understand, apply, analyse, evaluate, create.
-    Modules must form an ascending Bloom arc across the course sequence.
+    concept is the single concept name this module teaches (must match an existing concept).
+    sequence determines the module's position in the course (1-based integer).
+    Modules are sequenced by conceptual dependency — foundational concepts first.
     Returns the saved module.
     """
-    obj = Module(
-        id=id, title=title, description=description,
-        concepts=concepts, sequence=sequence,
-        bloom_level=bloom_level,  # type: ignore[arg-type]
-    )
+    obj = Module(id=id, title=title, description=description, concept=concept, sequence=sequence)
     _w().save(obj)
     return obj.model_dump()
 
@@ -259,9 +249,9 @@ def patch_module(module_id: str, changes: dict[str, Any]) -> dict | None:
     """
     Partially update a module definition.
 
-    Patchable fields: title, description, concepts, sequence, bloom_level.
+    Patchable fields: title, description, concept, sequence.
     Returns the updated module, or None if not found.
-    Example: patch_module('module_02', {'bloom_level': 'apply'})
+    Example: patch_module('module_02', {'sequence': 3})
     """
     updated = _w().update(Module, module_id, changes)
     return updated.model_dump() if updated else None
@@ -341,54 +331,6 @@ def delete_alignment_row(concept_id: str) -> bool:
     return _w().delete(AlignmentRow, concept_id)
 
 
-# ── Materials ──────────────────────────────────────────────────────────────────
-
-def list_materials() -> list[dict]:
-    """
-    List all required material specifications (full view — specs are small).
-
-    Each spec has: type (pdf|fake_doc|tool_spec|agent_spec), id, description,
-    related_concepts. These are the artefacts the materials agent must produce.
-    """
-    return [mat.model_dump() for _, mat in _w().list_all(MaterialSpec)]
-
-
-def get_material(material_id: str) -> dict | None:
-    """
-    Retrieve a material spec by ID.
-
-    Returns: type, id, description, related_concepts.
-    Returns None if not found.
-    """
-    obj = _w().get(MaterialSpec, material_id)
-    return obj.model_dump() if obj else None
-
-
-def upsert_material(
-    id: str,
-    type: str,
-    description: str,
-    related_concepts: list[str],
-) -> dict:
-    """
-    Create or update a material specification.
-
-    type must be one of: pdf, fake_doc, tool_spec, agent_spec.
-    related_concepts: list of concept names this material supports.
-    Returns the saved spec.
-    """
-    obj = MaterialSpec(
-        id=id, type=type, description=description,  # type: ignore[arg-type]
-        related_concepts=related_concepts,
-    )
-    _w().save(obj)
-    return obj.model_dump()
-
-
-def delete_material(material_id: str) -> bool:
-    """Delete a material specification by ID. Returns True if it existed."""
-    return _w().delete(MaterialSpec, material_id)
-
 
 # ── Module contents ────────────────────────────────────────────────────────────
 
@@ -396,12 +338,17 @@ def list_module_contents() -> list[dict]:
     """
     List all written module content (compact view — no Markdown text).
 
-    Returns: module_id, character count, resource URL count for each written module.
-    Use get_module_content(module_id) to read the actual Markdown.
+    Returns: module_id, character count, resource URL count, VFS file count for each module.
+    Use get_module_content(module_id) to read the actual Markdown and VFS files.
     A module_id present in list_modules() but absent here has not yet been written.
     """
     return [
-        {"module_id": id_, "chars": len(mc.markdown), "resources": len(mc.resource_urls)}
+        {
+            "module_id": id_,
+            "chars": len(mc.markdown),
+            "resources": len(mc.resource_urls),
+            "vfs_files": len(mc.vfs_files),
+        }
         for id_, mc in _w().list_all(ModuleContent)
     ]
 
@@ -423,7 +370,7 @@ def update_module_content(module_id: str, markdown: str) -> dict:
     Replace the Markdown content of a module.
 
     Use for targeted edits without re-running the full materials agent.
-    Preserves the existing resource_urls list.
+    Preserves the existing resource_urls and vfs_files lists.
     Returns the updated ModuleContent.
     """
     existing = _w().get(ModuleContent, module_id)
@@ -431,6 +378,7 @@ def update_module_content(module_id: str, markdown: str) -> dict:
         module_id=module_id,
         markdown=markdown,
         resource_urls=existing.resource_urls if existing else [],
+        vfs_files=existing.vfs_files if existing else [],
     )
     _w().save(obj)
     return obj.model_dump()

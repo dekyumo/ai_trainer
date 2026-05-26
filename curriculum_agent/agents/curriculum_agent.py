@@ -1,14 +1,11 @@
 """
 Curriculum agent — phase 2.
 
-Takes a concept list and produces a CurriculumPlan header plus three flat lists:
-  - Modules (each covering a cluster of concepts)
+Takes a concept list and produces a CurriculumPlan header plus two flat lists:
+  - Modules     (one per concept, sequenced by logical dependency)
   - AlignmentRows (constructive alignment table — one row per concept)
-  - MaterialSpecs (PDFs, fake docs, tool specs, agent specs)
 
-These four artefacts are stored individually in the WorkspaceStore by the harness;
-CurriculumPlan no longer embeds them as nested fields.
-
+These are stored individually in the WorkspaceStore.
 Can be re-run with a judge critique to revise the plan.
 """
 
@@ -22,13 +19,13 @@ from curriculum_agent.models import (
     Concept,
     CurriculumPlan,
     LearnerProfile,
-    MaterialSpec,
     Module,
 )
+from curriculum_agent.prompts.curriculum import CURRICULUM_SYSTEM, CURRICULUM_USER
 
 
 # ---------------------------------------------------------------------------
-# Internal LLM response model — unpacked by the agent before returning
+# Internal LLM response model
 # ---------------------------------------------------------------------------
 
 class _FullCurriculumResponse(BaseModel):
@@ -37,48 +34,6 @@ class _FullCurriculumResponse(BaseModel):
     description: str
     modules: list[Module]
     alignment_table: list[AlignmentRow]
-    required_materials: list[MaterialSpec]
-
-
-_SYSTEM = """\
-You are a senior instructional designer specialised in constructive alignment
-(Biggs), experiential learning (Kolb), and scaffolded curriculum design.
-
-TEACHING ENVIRONMENT
-The learner has access to an interactive AI playground where they can:
-  - Chat with specialised domain AI agents (e.g. a sensor agent, a contract agent)
-  - Use list_files and read_file tools to browse virtual domain data files
-  - Experiment freely with AI-powered tools in a safe, realistic domain context
-
-Design the curriculum to leverage the playground actively.
-
-BLOOM PROGRESSION — REQUIRED
-Each module carries a single bloom_level representing its culminating cognitive demand.
-Modules must form a strict ascending arc across the course sequence:
-
-  Early modules  (seq 1–2) → remember, understand
-  Mid modules    (seq 3–4) → apply, analyse
-  Late modules   (seq 5+)  → evaluate, create
-
-The final module must reach "create" — the learner constructs something new
-(e.g. designing a prompt pipeline, writing an agent specification, building a
-domain-specific AI workflow from scratch).
-
-ALIGNMENT TABLE GUIDANCE
-  means        : Ordered teaching activities for this concept, moving from exposure
-                 toward the module's bloom_level. Multiple activities per concept.
-                 Example: ["introductory video", "concept reading", "playground exercise with sensor_agent"]
-
-  learner_action: What the learner concretely does at the culmination of these activities.
-
-  outcome      : Measurable learning outcome — action verb must match the module's
-                 bloom_level (e.g. "apply" → "apply RAG to retrieve employee records";
-                 "create" → "design a prompt pipeline for milling QC anomaly detection").
-
-MATERIALS
-  required_materials must include one PDF per module, plus fake_doc / tool_spec /
-  agent_spec entries matching the playground domain assets and agent specs.
-"""
 
 
 def _concepts_block(concepts: list[Concept]) -> str:
@@ -96,52 +51,48 @@ async def run_curriculum_agent(
     concepts: list[Concept],
     *,
     critique: str | None = None,
+    log_prefix: str = "",
     verbose: bool = True,
-) -> tuple[CurriculumPlan, list[Module], list[AlignmentRow], list[MaterialSpec]]:
+) -> tuple[CurriculumPlan, list[Module], list[AlignmentRow]]:
     """
     Produce or revise the curriculum.
-    Returns a flat tuple: (plan_header, modules, alignment_rows, materials).
-    The harness saves each piece independently to the WorkspaceStore.
+    Returns a flat tuple: (plan_header, modules, alignment_rows).
+    One module is created per concept, sequenced by logical dependency.
     Pass critique from a previous judge run to trigger revision.
     """
+    _prefix = f"{log_prefix}-curriculum_agent" if log_prefix else "curriculum_agent"
+
     agent_descriptions = "\n".join(
         f"  - {a.id}: {a.description} (tools: {', '.join(a.tools)})"
         for a in profile.domain_agents
-    )
+    ) or "  (none defined)"
 
-    user_content = (
-        f"Learner profile:\n"
-        f"- Name: {profile.name}\n"
-        f"- Background: {profile.background}\n"
-        f"- Domain: {profile.domain}\n"
-        f"- Course topic: {profile.course_topic}\n"
-        f"- Language context: {profile.language_prompt}\n\n"
-        f"Playground domain assets (VFS paths): {', '.join(profile.vfs_domain_assets)}\n"
-        f"Playground domain agents:\n{agent_descriptions}\n\n"
-        f"Concepts to cover:\n{_concepts_block(concepts)}\n\n"
-    )
-
-    if critique:
-        user_content += f"PREVIOUS JUDGE CRITIQUE — address all points:\n{critique}\n\n"
-
-    user_content += (
-        "Design a complete curriculum plan. "
-        "Group related concepts into 4–8 modules with clear sequencing. "
-        "Every concept must appear in exactly one module and one alignment row. "
-        "Assign bloom_level to each module following the required ascending arc "
-        "(remember → understand → apply → analyse → evaluate → create). "
-        "The final module must be 'create'. "
-        "Use playground agents and VFS data in means lists where relevant."
+    critique_section = (
+        f"PREVIOUS JUDGE CRITIQUE — address all points:\n{critique}\n\n"
+        if critique else ""
     )
 
     response = await chat(
         [
-            {"role": "system", "content": _SYSTEM},
-            {"role": "user", "content": user_content},
+            {"role": "system", "content": CURRICULUM_SYSTEM.render()},
+            {
+                "role": "user",
+                "content": CURRICULUM_USER.render(
+                    name=profile.name,
+                    background=profile.background,
+                    domain=profile.domain,
+                    course_topic=profile.course_topic,
+                    language_prompt=profile.language_prompt,
+                    agent_descriptions=agent_descriptions,
+                    concepts_block=_concepts_block(concepts),
+                    critique_section=critique_section,
+                ),
+            },
         ],
         schema=_FullCurriculumResponse,
         temperature=0.3,
         max_tokens=8000,
+        log_prefix=_prefix,
     )
 
     plan = CurriculumPlan(title=response.title, description=response.description)
@@ -149,8 +100,7 @@ async def run_curriculum_agent(
     if verbose:
         print(
             f"[curriculum_agent] Plan: {len(response.modules)} modules, "
-            f"{len(response.alignment_table)} alignment rows, "
-            f"{len(response.required_materials)} materials."
+            f"{len(response.alignment_table)} alignment rows."
         )
 
-    return plan, response.modules, response.alignment_table, response.required_materials
+    return plan, response.modules, response.alignment_table

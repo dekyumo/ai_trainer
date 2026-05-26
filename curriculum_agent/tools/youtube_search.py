@@ -1,10 +1,12 @@
 """
 YouTube search + transcript fetching.
 
-Searches YouTube via DuckDuckGo (no API key), then fetches transcripts
-using YouTubeTranscriptApi with optional Webshare proxy support.
+Discovers videos via the YouTube Data API v3 (requires YOUTUBE_API_KEY),
+then fetches transcripts using YouTubeTranscriptApi with optional Webshare
+proxy support.
 
 Environment variables (loaded from .env):
+    YOUTUBE_API_KEY           required — YouTube Data API v3 key
     WEBSHARE_PROXY_USERNAME   optional — enables proxy when set
     WEBSHARE_PROXY_PASSWORD   optional
 """
@@ -15,10 +17,8 @@ import os
 import re
 import threading
 
+import httpx
 from dotenv import load_dotenv
-from duckduckgo_search import DDGS
-from duckduckgo_search.exceptions import RatelimitException
-import time
 from youtube_transcript_api import (
     YouTubeTranscriptApi,
     TranscriptsDisabled,
@@ -30,9 +30,10 @@ load_dotenv()
 
 _MAX_RESULTS = 6
 _MAX_TRANSCRIPT_CHARS = 12_000
+_YT_SEARCH_URL = "https://www.googleapis.com/youtube/v3/search"
 
 # ---------------------------------------------------------------------------
-# Proxy-aware API instance (shared, thread-safe construction)
+# Proxy-aware transcript API (shared, thread-safe construction)
 # ---------------------------------------------------------------------------
 
 _api_lock = threading.Lock()
@@ -81,14 +82,12 @@ def _fetch_transcript(video_id: str, languages: list[str]) -> tuple[str, str]:
     """
     api = _get_api()
     try:
-        # Log available transcripts
         available = api.list(video_id)
         available_codes = [t.language_code for t in available]
 
-        # Try requested languages first, then fall back to whatever is available
         try_langs = [l for l in languages if l in available_codes]
         if not try_langs:
-            try_langs = available_codes[:3]  # take up to 3 available
+            try_langs = available_codes[:3]
 
         transcript = api.fetch(video_id, languages=try_langs)
         language_code = getattr(transcript, "language_code", try_langs[0] if try_langs else "unknown")
@@ -103,6 +102,34 @@ def _fetch_transcript(video_id: str, languages: list[str]) -> tuple[str, str]:
         return "", ""
 
 
+def _search_video_ids(query: str, max_results: int, api_key: str) -> list[dict]:
+    """Call YouTube Data API v3 search.list; return list of {video_id, title, url}."""
+    try:
+        response = httpx.get(
+            _YT_SEARCH_URL,
+            params={
+                "part": "snippet",
+                "q": query,
+                "type": "video",
+                "maxResults": max_results,
+                "key": api_key,
+            },
+            timeout=15,
+        )
+        response.raise_for_status()
+        return [
+            {
+                "video_id": item["id"]["videoId"],
+                "title": item["snippet"]["title"],
+                "url": f"https://www.youtube.com/watch?v={item['id']['videoId']}",
+            }
+            for item in response.json().get("items", [])
+            if item.get("id", {}).get("videoId")
+        ]
+    except Exception:
+        return []
+
+
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
@@ -113,40 +140,33 @@ def youtube_search(
     languages: list[str] | None = None,
 ) -> list[dict]:
     """
-    Search YouTube for query and return a list of dicts:
+    Search YouTube via the Data API v3 and return a list of dicts:
         url, title, video_id, transcript, language
 
     transcript may be empty if no transcript is available.
     languages is a priority list of ISO 639-1 codes; falls back to any available.
+    Returns [] if YOUTUBE_API_KEY is not set.
     """
+    api_key = os.environ.get("YOUTUBE_API_KEY", "")
+    if not api_key:
+        return []
+
     preferred_langs = (languages or []) + ["en"]
-    
+    hits = _search_video_ids(query, max_results * 2, api_key)
 
-    yt_query = f"site:youtube.com {query}"
-    with DDGS() as ddgs:
-        try:
-            results: list[dict] = []
-            for r in ddgs.text(yt_query, max_results=max_results * 2):
-                url = r["href"]
-                video_id = _extract_video_id(url)
-                if not video_id:
-                    continue
-
-                canonical_url = f"https://www.youtube.com/watch?v={video_id}"
-                transcript_text, language_code = _fetch_transcript(video_id, preferred_langs)
-
-                results.append(
-                    {
-                        "url": canonical_url,
-                        "title": r["title"],
-                        "video_id": video_id,
-                        "transcript": transcript_text,
-                        "language": language_code,
-                    }
-                )
-                if len(results) >= max_results:
-                    break
-        except RatelimitException as r:
-            time.sleep(20)
+    results: list[dict] = []
+    for hit in hits:
+        transcript_text, language_code = _fetch_transcript(hit["video_id"], preferred_langs)
+        results.append(
+            {
+                "url": hit["url"],
+                "title": hit["title"],
+                "video_id": hit["video_id"],
+                "transcript": transcript_text,
+                "language": language_code,
+            }
+        )
+        if len(results) >= max_results:
+            break
 
     return results

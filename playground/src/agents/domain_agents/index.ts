@@ -14,9 +14,11 @@ import { getModel, streamSimple } from "@mariozechner/pi-ai";
 import type { AgentTool } from "@mariozechner/pi-agent-core";
 import { vfsTools } from "../../tools/vfs.js";
 import { memoryTools } from "../../tools/memory.js";
+import { GENERATED_TOOLS } from "../../generated/tools/index.js";
 import type { DomainAgentDef } from "../overlord_agent.js";
+import { trimContext } from "../shared.js";
 
-const ALL_TOOLS: Record<string, AgentTool<any>> = {
+const BUILT_IN_TOOLS: Record<string, AgentTool<any>> = {
   list_files: vfsTools[0],
   read_file: vfsTools[1],
   save_memory: memoryTools[0],
@@ -24,11 +26,21 @@ const ALL_TOOLS: Record<string, AgentTool<any>> = {
   list_memories: memoryTools[2],
 };
 
+// Merge generated tools in; generated tools take precedence if names collide
+export const ALL_TOOLS: Record<string, AgentTool<any>> = {
+  ...BUILT_IN_TOOLS,
+  ...Object.fromEntries(GENERATED_TOOLS.map((t) => [t.name, t])),
+};
+
+export function getAllToolNames(): string[] {
+  return Object.keys(ALL_TOOLS);
+}
+
 export function createDomainAgent(
   def: DomainAgentDef,
   contextVars: Record<string, string>,
   apiKey: string,
-  modelId = "gpt-4o"
+  modelId = "gemini-2.5-flash-lite"
 ): Agent {
   // Inject context variables into the system prompt
   let systemPrompt = def.systemPrompt;
@@ -48,7 +60,7 @@ export function createDomainAgent(
     .map((name) => ALL_TOOLS[name])
     .filter(Boolean) as AgentTool<any>[];
 
-  const model = getModel("openai", modelId as any);
+  const model = getModel("google", modelId as any);
 
   return new Agent({
     initialState: {
@@ -57,6 +69,7 @@ export function createDomainAgent(
       tools,
     },
     streamFn: (m, ctx, opts) => streamSimple(m, ctx, { ...opts, apiKey }),
+    transformContext: trimContext(),
     convertToLlm: (msgs) =>
       msgs.filter(
         (m): m is any =>

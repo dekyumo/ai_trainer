@@ -10,6 +10,7 @@ import { Agent } from "@mariozechner/pi-agent-core";
 import { Type, getModel, streamSimple } from "@mariozechner/pi-ai";
 import type { AgentTool } from "@mariozechner/pi-agent-core";
 import { memoryTools } from "../tools/memory.js";
+import { trimContext } from "./shared.js";
 
 export interface DomainAgentDef {
   id: string;
@@ -19,7 +20,7 @@ export interface DomainAgentDef {
   tools: string[];
 }
 
-const SYSTEM_PROMPT = `You are the Overlord agent — a meta-agent that coordinates other specialised agents.
+export const OVERLORD_SYSTEM_PROMPT = `You are the Overlord agent — a meta-agent that coordinates other specialised agents.
 
 Your role:
 - Understand the user's high-level goal
@@ -34,7 +35,7 @@ export function createOverlordAgent(
   domainAgentDefs: DomainAgentDef[],
   runDomainAgent: (id: string, contextVars: Record<string, string>, task: string) => Promise<string>,
   apiKey: string,
-  modelId: string = "gpt-4o"
+  modelId: string = "gemini-2.5-flash-lite"
 ): Agent {
   // Build launch_subagent tool dynamically based on available domain agents
   const agentDescriptions = domainAgentDefs
@@ -86,16 +87,17 @@ export function createOverlordAgent(
     },
   };
 
-  const model = getModel("openai", modelId as any);
+  const model = getModel("google", modelId as any);
 
   const agent = new Agent({
     initialState: {
-      systemPrompt: SYSTEM_PROMPT,
+      systemPrompt: OVERLORD_SYSTEM_PROMPT,
       model,
       tools: [launchSubagentTool, ...memoryTools],
     },
     streamFn: (m, ctx, opts) =>
       streamSimple(m, ctx, { ...opts, apiKey }),
+    transformContext: trimContext(),
     convertToLlm: (msgs) =>
       msgs.filter(
         (m): m is any =>
