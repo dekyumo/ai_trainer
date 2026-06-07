@@ -65,6 +65,7 @@ _TUTORIAL_WORD = {
 }
 
 
+
 def _q(*parts: str) -> str:
     """Join non-empty parts into a single query string."""
     return " ".join(p for p in parts if p.strip())
@@ -111,7 +112,7 @@ def _build_queries(
         queries.append(("page_tutorial", _q(sq, name, tutorial_word)))
 
         # Pass A: YouTube
-        queries.append(("video", _q(sq, name)))
+        #queries.append(("video", _q(sq, name)))
 
         # Pass B: domain authentic document (Tavily)
         queries.append(("page_domain", _q(sq, name, dq)))
@@ -167,6 +168,7 @@ async def _process_page(
                 temperature=0.1,
                 max_tokens=600,
                 log_prefix=log_prefix,
+                cheaper_model=True,
             )
         except Exception:
             return None
@@ -255,8 +257,9 @@ async def _process_video(
                 ],
                 schema=ResourceAnalysis,
                 temperature=0.1,
-                max_tokens=600,
+                max_tokens=6000,
                 log_prefix=log_prefix,
+                cheaper_model=True,
             )
         except Exception:
             return None
@@ -315,9 +318,11 @@ async def run_retrieval_agent(
     seen_image_urls: set[str] = set()
 
     for search_type, query in queries:
-        print(f"[retrieval_agent] Searching for {query} as {search_type}")
+        print(f"[retrieval_agent] {search_type}: {query}")
         if search_type in ("page_tutorial", "page_domain"):
-            pages, images = await loop.run_in_executor(None, tavily_search, query, 5)
+            pages, images = await loop.run_in_executor(
+                None, tavily_search, query, 30
+            )
             for h in pages:
                 if h["url"] not in seen_page_urls:
                     seen_page_urls.add(h["url"])
@@ -337,7 +342,6 @@ async def run_retrieval_agent(
             f"[retrieval_agent] Raw hits: {len(page_hits)} pages, "
             f"{len(image_hits)} images, {len(video_hits)} videos"
         )
-
     print(f"[retrieval_agent] Processing {len(page_hits)} pages and {len(video_hits)} videos")
 
     # Process pages + videos in parallel; images are instant

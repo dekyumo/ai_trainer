@@ -40,7 +40,8 @@ export function createDomainAgent(
   def: DomainAgentDef,
   contextVars: Record<string, string>,
   apiKey: string,
-  modelId = "gemini-2.5-flash-lite"
+  modelId = "gemini-2.5-flash-lite",
+  temperature = 1.0
 ): Agent {
   // Inject context variables into the system prompt
   let systemPrompt = def.systemPrompt;
@@ -68,13 +69,13 @@ export function createDomainAgent(
       model,
       tools,
     },
-    streamFn: (m, ctx, opts) => streamSimple(m, ctx, { ...opts, apiKey }),
+    streamFn: (m, ctx, opts) => streamSimple(m, ctx, { ...opts, apiKey, temperature }),
     transformContext: trimContext(),
     convertToLlm: (msgs) =>
       msgs.filter(
         (m): m is any =>
           "role" in m &&
-          ["user", "assistant", "tool_result"].includes((m as any).role)
+          ["user", "assistant", "toolResult"].includes((m as any).role)
       ),
   });
 }

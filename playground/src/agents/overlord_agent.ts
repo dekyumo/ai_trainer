@@ -35,7 +35,8 @@ export function createOverlordAgent(
   domainAgentDefs: DomainAgentDef[],
   runDomainAgent: (id: string, contextVars: Record<string, string>, task: string) => Promise<string>,
   apiKey: string,
-  modelId: string = "gemini-2.5-flash-lite"
+  modelId: string = "gemini-2.5-flash-lite",
+  temperature = 1.0
 ): Agent {
   // Build launch_subagent tool dynamically based on available domain agents
   const agentDescriptions = domainAgentDefs
@@ -96,13 +97,13 @@ export function createOverlordAgent(
       tools: [launchSubagentTool, ...memoryTools],
     },
     streamFn: (m, ctx, opts) =>
-      streamSimple(m, ctx, { ...opts, apiKey }),
+      streamSimple(m, ctx, { ...opts, apiKey, temperature }),
     transformContext: trimContext(),
     convertToLlm: (msgs) =>
       msgs.filter(
         (m): m is any =>
           "role" in m &&
-          ["user", "assistant", "tool_result"].includes((m as any).role)
+          ["user", "assistant", "toolResult"].includes((m as any).role)
       ),
   });
 

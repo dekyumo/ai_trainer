@@ -21,7 +21,7 @@ export const REVIEW_SYSTEM_PROMPT = `You are a Plan/Build/Review agent. You solv
 Always end with a clearly formatted final answer or artefact.
 You have access to the virtual filesystem (list_files, read_file) and memory tools.`;
 
-export function createReviewAgent(apiKey: string, modelId = "gemini-2.5-flash-lite"): Agent {
+export function createReviewAgent(apiKey: string, modelId = "gemini-2.5-flash-lite", temperature = 1.0): Agent {
   const model = getModel("google", modelId as any);
   return new Agent({
     initialState: {
@@ -29,13 +29,13 @@ export function createReviewAgent(apiKey: string, modelId = "gemini-2.5-flash-li
       model,
       tools: [...vfsTools, ...memoryTools],
     },
-    streamFn: (m, ctx, opts) => streamSimple(m, ctx, { ...opts, apiKey }),
+    streamFn: (m, ctx, opts) => streamSimple(m, ctx, { ...opts, apiKey, temperature }),
     transformContext: trimContext(),
     convertToLlm: (msgs) =>
       msgs.filter(
         (m): m is any =>
           "role" in m &&
-          ["user", "assistant", "tool_result"].includes((m as any).role)
+          ["user", "assistant", "toolResult"].includes((m as any).role)
       ),
   });
 }

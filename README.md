@@ -1,94 +1,50 @@
 # AI Trainer
 
-A two-part system that generates personalised AI-learning courseware and
-provides a web playground for hands-on experimentation.
+Builds personalised AI literacy courses for domain professionals (e.g. a Thai flour mill worker).
 
-## Parts
+**Python harness (`curriculum_agent/`)** — 7-phase pipeline: concept extraction → web/YouTube retrieval → curriculum plan → module writing → optional rewrite → PDF rendering → deployable playground.
 
-| Part | Language | Purpose |
-|---|---|---|
-| `curriculum_agent/` | Python | Agent harness that researches, designs, judges, and renders a course |
-| `playground/` | TypeScript (pi-mono + Hono) | Interactive AI playground with VFS, memory, and learner-defined agents |
+**TypeScript playground (`playground/`)** — Hono web server with a chat UI, virtual filesystem, and domain-specific agents. Learners work through exercises by talking to AI agents that have access to domain-tailored data files.
+
+**Evals (`evals/`)** — offline eval harness with LLM judges and deterministic metrics.
+
+**Annotation site (`annotation_site/`)** — minimal Flask UI for human review of production traces.
+
+Everything is driven by a single `learner.json` profile.
+
+---
 
 ## Quick start
 
-### 1. Set environment variables
+```powershell
+# 1. Install dependencies
+pip install -r curriculum_agent/requirements.txt
 
-```
-cp .env.example .env
-# edit .env → set OPENAI_API_KEY
+# 2. Configure environment
+copy .env.example .env
+# Fill in GOOGLE_API_KEY, TAVILY_API_KEY, YOUTUBE_API_KEY
+
+# 3. Write a learner profile (see learner.json for an example)
+
+# 4. Run the orchestrator
+python -m curriculum_agent.orchestrator --profile learner.json
+
+# 5. Inside the prompt, run the full pipeline
+> /full_run
 ```
 
-### 2. Run the curriculum harness
+Output lands in `output_<learner>_001/` — Markdown modules, PDFs, and a ready-to-run playground.
+
+---
+
+## Annotation site
 
 ```powershell
-cd curriculum_agent
-pip install -r requirements.txt
-playwright install chromium
-
-# Run the full pipeline for the example Thai milling learner
-python -m curriculum_agent.harness --profile ../learner.json --out ../output
-
-# Re-run without re-fetching the internet (reuse research store)
-python -m curriculum_agent.harness --profile ../learner.json --out ../output --skip-search
+python -m annotation_site.app   # → http://localhost:5050
 ```
 
-Output lands in `output/`:
-- `pdfs/`                  — rendered PDF modules
-- `markdown/`             — source Markdown files
-- `curriculum_plan.json`  — full alignment table
-- `playground_manifest.json` — VFS data + agent specs for the playground
+---
 
-### 3. Run the playground
+## Bugs and improvements
 
-```powershell
-cd playground
-npm install
-$env:OPENAI_API_KEY="sk-..."   # or load from .env
-npm run dev
-# open http://localhost:3000
-```
-
-## Curriculum pipeline
-
-```
-learner.json
-  → search_agent       (web + YouTube + images → chromadb research store)
-  → concept_agent      (semantic query → concept list)
-  → curriculum_agent   (alignment table + material manifest)
-  → judge_agent        (Bloom / ZPD / i+1 / Kolb / Biggs / bias — auto-retry ≤3×)
-  → materials_agent    (per-module Markdown + VFS fake data)
-  → judge_agent        (content quality gate per module)
-  → judge_agent        (full-set coherence pass)
-  → renderer_agent     (Playwright + paged.js → PDF)
-  → PlaygroundManifest
-```
-
-## Playground agents
-
-| Agent | Type | Description |
-|---|---|---|
-| `overlord` | Default | Orchestrator with `launch_subagent` tool |
-| `review` | Default | Plan → Build → Review cycle |
-| `sensor_agent` | Domain | Analyses milling sensor CSV data |
-| `contract_agent` | Domain | Drafts / reviews supplier contracts |
-| `qc_agent` | Domain | Checks QC batch reports |
-
-Use **+ New Agent** in the sidebar to define your own domain agents with
-a custom system prompt, context variables, and tool permissions.
-
-## Learner profile
-
-Edit `learner.json` to change the target learner:
-
-```json
-{
-  "name": "...",
-  "language_prompt": "Write all content in Thai...",
-  "background": "...",
-  "domain": "...",
-  "course_topic": "AI foundations",
-  "vfs_domain_assets": ["..."],
-  "domain_agents": [...]
-}
-```
+Type `Please read the documentation @documentation/codebase.md` in any Cursor chat to give the agent full project context before making changes.

@@ -1,0 +1,16 @@
+{
+    "mcpServers": {
+      "ai-trainer-playground": {
+        "command": "node",
+        "args": [
+          "some_absolute_path\\output_some_learner_folder\\playground\\node_modules\\tsx\\dist\\cli.mjs",
+          "some_absolute_path\\output_some_learner_folder\\playground\\src\\mcp_server.ts"
+        ],
+        "env": { 
+          "GOOGLE_API_KEY": "some_google_api_key",
+          "NODE_TLS_REJECT_UNAUTHORIZED": "0"
+        }
+      }
+    }
+  }
+  

@@ -61,8 +61,13 @@ ai_trainer/
 └── playground/                         # TypeScript — shared playground template
     ├── package.json
     ├── tsconfig.json
+    ├── firebase.json                   # Firebase Hosting + Cloud Functions config
+    ├── .firebaserc                     # Firebase project ID (fill in before deploying)
     └── src/
-        ├── server.ts                   # Hono backend + SSE streaming (BYOK — key per request)
+        ├── app.ts                      # Hono app — all /api/* routes; shared by server + function
+        ├── server.ts                   # Local dev entry point — adds static serving, calls serve()
+        ├── firebase_function.ts        # Firebase Cloud Function entry point (Gen 1, free tier)
+        ├── mcp_server.ts               # MCP mode — exposes ALL_TOOLS as an MCP server over stdio
         ├── agents/
         │   ├── overlord_agent.ts       # Default — orchestrator with launch_subagent tool
         │   ├── review_agent.ts         # Default — plan/build/review loop
@@ -71,7 +76,7 @@ ai_trainer/
         │       └── index.ts            # Domain agent factory; merges generated + built-in tools
         ├── tools/
         │   ├── vfs.ts                  # Virtual FS (list_files / read_file); merges generated VFS
-        │   └── memory.ts               # Key-value memory (save/recall/list tools)
+        │   └── memory.ts               # Key-value memory; writes to /tmp in Cloud Functions
         ├── generated/                  # Stubs in template; overwritten by playground_agent
         │   ├── vfs.ts                  # GENERATED_VFS: Record<string, string>
         │   ├── agents.ts               # GENERATED_AGENT_DEFS: DomainAgentDef[]
@@ -744,23 +749,121 @@ The `playground/` directory is the **shared template**. It is never run directly
 
 ### Running the playground
 
+The playground has two local modes plus Firebase deployment, all sharing the same `app.ts` route surface.
+
 ```powershell
-# Development (recommended — no build step needed)
+# Dev mode — Hono web server + chat UI (http://localhost:3000)
 cd output_Miss_K_001\playground
 npm install
-npm run dev          # http://localhost:3000
+npm run dev
 
-# Production build
+# MCP mode — exposes all tools as an MCP server over stdio
+npm run mcp
+```
+
+```powershell
+# Production build (local)
 npm run build        # tsc + copies index.html to dist/client/
 npm start
 ```
 
-The learner enters their OpenAI API key in the sidebar (BYOK). The key is held in browser session
+```powershell
+# Firebase deployment (Blaze plan required — free-tier allowances cover typical learner use)
+# 1. Fill in .firebaserc with your Firebase project ID
+# 2. Log in once:  firebase login
+# 3. Grant public invoke access once (first deploy only):
+#    gcloud functions add-iam-policy-binding api --region=us-central1 \
+#      --member="allUsers" --role="roles/cloudfunctions.invoker" --project=<project-id>
+npm run deploy:firebase   # build + firebase deploy
+```
+
+The learner enters their Google API key in the sidebar (BYOK). The key is held in browser session
 memory only and never written to disk or local storage.
 
-### Server — `src/server.ts`
+**Firebase deployment architecture:**
+- Firebase Hosting serves `dist/client/index.html` (static).
+- All `/api/**` requests are rewritten to a Gen 1 Cloud Function (`api`) running the Hono app.
+- SSE streaming (`/api/chat`) passes through Firebase Hosting rewrites without buffering because
+  the proxy honours `Content-Type: text/event-stream`.
+- Agent sessions and memory are in-process. Sessions survive within a warm function instance but
+  are lost on cold start. Memory is written to `/tmp/memory.json` (writable in Cloud Functions)
+  instead of the local filesystem. Neither limitation affects typical learner use.
 
-Hono app, runs on `http://localhost:3000` by default.
+#### On Windows — SSL proxy note
+
+If `npm install` fails with `UNABLE_TO_VERIFY_LEAF_SIGNATURE` (corporate SSL proxy), run once:
+
+```powershell
+npm config set strict-ssl false
+```
+
+#### Cursor MCP config (`.cursor/mcp.json`)
+
+Because Cursor's `cwd` field is unreliable on Windows, use absolute paths and invoke the tsx CLI
+directly via `node` (avoids the bash `.bin/tsx` wrapper):
+
+```json
+{
+  "mcpServers": {
+    "ai-trainer-playground": {
+      "command": "node",
+      "args": [
+        "C:\\<path>\\playground\\node_modules\\tsx\\dist\\cli.mjs",
+        "C:\\<path>\\playground\\src\\mcp_server.ts"
+      ]
+    }
+  }
+}
+```
+
+### MCP server — `src/mcp_server.ts`
+
+Started with `npm run mcp`. Connects via stdio and registers every tool in `ALL_TOOLS` as an MCP
+tool with the same name, description, and parameters.
+
+**Purpose:** lets an external model (e.g. a Cursor agent) attempt the playground exercises using
+the exact same tool surface available to the learner — a quick way to verify whether the generated
+exercises are actually solvable with the provided tools and VFS data.
+
+**Tools exposed** (same set as `ALL_TOOLS` in `domain_agents/index.ts`):
+
+| Tool | Source |
+|---|---|
+| `list_files` | `tools/vfs.ts` |
+| `read_file` | `tools/vfs.ts` |
+| `save_memory` | `tools/memory.ts` |
+| `recall_memory` | `tools/memory.ts` |
+| `list_memories` | `tools/memory.ts` |
+| `<domain_tool_id>` | `generated/tools/<id>.ts` (one per domain agent) |
+
+Schema conversion: TypeBox `TObject` schemas are walked property-by-property and converted to Zod
+shapes for MCP registration. All current playground tools use `Type.String` fields only, so the
+converter is a simple loop.
+
+### `src/app.ts` — shared Hono application
+
+All `/api/*` routes, agent registries, and session management live here. Imported by both
+`server.ts` (local dev) and `firebase_function.ts` (Cloud Function). Exports `app`,
+`agentRegistry`, and `MODEL_ID`.
+
+### `src/server.ts` — local dev entry point
+
+Thin wrapper around `app.ts`. Adds `serveStatic` for `/assets/*` and a `/*` catch-all that serves
+`src/client/index.html`. Calls `serve()` from `@hono/node-server`. Not used in Firebase deployment.
+
+### `src/firebase_function.ts` — Cloud Function entry point
+
+Wraps `app.ts` as a Firebase Gen 1 HTTPS function using `getRequestListener` from
+`@hono/node-server`. Configured with a 300 s timeout and 512 MB memory. `package.json`'s `main`
+field points to the compiled output (`dist/firebase_function.js`) so the Firebase CLI finds the
+function automatically.
+
+Firebase Hosting rewrites `/api/**` to the function and preserves the full path, so the Hono app
+receives `/api/...` routes unchanged — no path-stripping wrapper is needed.
+
+#### API surface (`app.ts`)
+
+Hono app, runs on `http://localhost:3000` by default (local) or behind Firebase Hosting rewrites.
 
 | Endpoint | Method | Description |
 |---|---|---|
@@ -768,20 +871,20 @@ Hono app, runs on `http://localhost:3000` by default.
 | `/api/agents` | GET | List all agents (default + domain) |
 | `/api/agents/:id` | GET | Get a single agent definition |
 | `/api/agents/:id` | PUT | Create or update a domain agent definition (learner-writable) |
-| `/api/vfs` | GET | List VFS root |
+| `/api/tools` | GET | List all available tool names |
 | `/api/vfs/list` | POST | `{ path }` → array of entries |
 | `/api/vfs/read` | POST | `{ path }` → file content string |
 | `/api/memory` | GET | All stored memories as `{ key: value }` |
 | `/api/memory/save` | POST | `{ key, value }` |
 | `/api/memory/recall` | POST | `{ key }` → value |
 | `/api/memory/:key` | DELETE | Remove a memory entry |
-| `/*` | GET | Serves `src/client/index.html` |
+| `/*` | GET | Serves `src/client/index.html` (local dev only; Firebase Hosting serves this in deployment) |
 
-The API key is read from the `x-api-key` request header and falls back to `OPENAI_API_KEY` env var.
+The API key is read from the `x-api-key` request header and falls back to `GOOGLE_API_KEY` env var.
 If neither is present, `/api/chat` returns 401. Starting the server without an env key is allowed
 (BYOK mode — learner provides the key via the UI).
 
-The model is `gpt-4o` by default; override with the `OPENAI_MODEL` env var.
+The model is `gemini-2.5-flash-lite` by default; override with the `GEMINI_MODEL` env var.
 
 ### Agents
 
@@ -821,6 +924,8 @@ Two tools exposed to all LLM agents:
 
 #### `src/tools/memory.ts`
 In-process `Map<string, string>` persisted to `playground/memory.json`.
+Detects Cloud Functions environment (`FUNCTION_NAME` env var) and writes to `/tmp/memory.json`
+instead to respect the read-only filesystem.
 
 Three tools:
 - `save_memory(key, value)` — overwrites existing

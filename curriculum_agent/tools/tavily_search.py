@@ -26,6 +26,10 @@ def tavily_search(
     page_hits:  list of { url, title, content, score }
     image_hits: list of { url, description } — images with Tavily-provided captions.
 
+    Uses search_depth="advanced" so Tavily returns full page content (~2000 chars)
+    rather than a short snippet — avoids silently dropping pages whose snippets are
+    too short to pass the 200-char threshold in _process_page.
+
     Falls back to ([], []) if the API key is absent.
     """
     api_key = os.environ.get("TAVILY_API_KEY", "")
@@ -35,9 +39,9 @@ def tavily_search(
     from tavily import TavilyClient  # lazy import — only needed when key is present
 
     client = TavilyClient(api_key=api_key)
-    kwargs = dict(
+    kwargs: dict = dict(
         max_results=max_results,
-        search_depth="basic",
+        search_depth="advanced",
         include_images=True,
         include_image_descriptions=True,
     )

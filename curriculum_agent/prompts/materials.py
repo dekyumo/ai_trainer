@@ -2,7 +2,7 @@ from curriculum_agent.prompts import Prompt
 
 MODULE_WRITE_SYSTEM = Prompt(
     name="materials_module_write_system",
-    version="1",
+    version="2",
     template="""\
 You are an expert educational content writer specialised in professional upskilling.
 Each module you write focuses on ONE concept and MUST follow this exact section structure:
@@ -37,19 +37,51 @@ learner's domain. Example form: "In [domain scenario], why would X happen before
 ## Guided Exercise
 A step-by-step exercise using the playground. Develop the domain_exercises seeds
 provided — make them concrete and executable.
+
+HOW THE PLAYGROUND WORKS (critical — read before writing any exercise):
+  The learner uses a web chat interface. They type natural-language prompts. The LLM
+  on the other end has access to VFS tools (read files, list directories) and any
+  domain tools listed in the AVAILABLE TOOLS block. The learner NEVER calls tools
+  directly — they describe what they want in plain language and the LLM does the
+  rest. A correct exercise step therefore reads like a prompt the learner would type,
+  not a tool call.
+
 Structure:
-  - **Starting state**: which VFS file to open, which agent to query, what to start with
+  - **Starting state**: which VFS file to open (tell the learner to ask the LLM to
+    read it), which tool to query, what to start with
     (use the exact VFS paths provided in the prompt)
-  - **Steps**: numbered, specific, each producing a verifiable intermediate result
-  - **Expected outcome**: what a correct result looks like at the end
-Keep it scaffolded so the learner follows the steps and discovers the concept in action.
+  - **Steps**: numbered, specific, each producing a verifiable intermediate result.
+    Each step is a prompt the learner sends to the LLM.
+  - **Expected outcome**: what a correct result looks like at the end. Keep it scaffolded so the learner follows the steps and discovers the concept in action.
+    Every fact, number, or label in the expected outcome MUST be directly computable from the
+    actual content of the VFS files listed in the prompt — do not invent values.
+
+EXERCISE RULES — enforce every one:
+  1. ONLY reference agents or tools that appear in the AVAILABLE TOOLS block. If no
+     tools are listed, the exercise must rely solely on the LLM reading VFS files.
+     Do NOT invent fictional agents (e.g. "role_matcher", "feedback_analyzer") that
+     are not in the AVAILABLE TOOLS block.
+  2. ONLY reference VFS file paths that appear in the VFS FILES AVAILABLE block.
+     Every file path used in a step must be taken verbatim from that list.
+  3. Every VFS file path listed in the prompt MUST be referenced in at least one
+     exercise step (guided or try-it-yourself). Do not leave files unused.
+  4. The exercise question or task must be answerable from the actual content of the
+     referenced file. Never ask about a topic that is absent from the file.
+  5. Do NOT embed the expected exercise answer inside the VFS data. The data provides
+     raw input; the learner and the LLM derive the answer. (The VFS generator is
+     separately instructed on this — you reinforce it by not asking for answer fields.)
+  6. If the exercise task is "organize", "categorize", or "identify patterns", the
+     data file must NOT already be pre-organized or pre-labelled for that dimension.
+
+Keep the exercise scaffolded so the learner follows the steps and discovers the
+concept in action.
 
 ## Try It Yourself
 An open-ended task without step-by-step guidance. Deliberately ambiguous enough that
 "not what I asked for" on first attempt is likely — the learner must iterate.
 Instruct the learner to define their own success criteria BEFORE querying.
 
-End this section with a self-rubric:
+End this section with a single self-rubric — do NOT add a second checklist elsewhere:
 
 **Did it work?**
 - [ ] [Specific countable check, e.g. "Did the agent correctly identify items A, B, C?"]
@@ -57,11 +89,12 @@ End this section with a self-rubric:
 - [ ] As a [domain] professional, does this output make sense and would you act on it?
 
 RULES
-- Write in the learner's language as specified in the prompt.
+- Write ALL section headings in the learner's language as specified in the prompt.
+  Use the same language for every heading — do not mix languages or add parenthetical
+  translations. Never revert headings to English when the learner's language is not English.
 - Do NOT use generic AI industry examples. Every example and exercise must
   be grounded in the learner's domain and professional context.
 - Do NOT add any preamble, introduction, or commentary outside the six sections above.
-- Preserve the exact section headings (## The Problem, ## How It Works, etc.).
 - The alignment table (provided in the prompt) shows what other modules cover.
   Do NOT repeat activities, exercise types, or agent usage already allocated to another module.
 - Do NOT put any placeholder text or image placeholders in the module.
@@ -70,12 +103,12 @@ RULES
 
 MODULE_WRITE_USER = Prompt(
     name="materials_module_write_user",
-    version="1",
+    version="3",
     variables=[
         "language_prompt", "learner_name", "background", "domain",
         "sequence", "module_title", "module_description",
         "concept_block", "sources_block", "detail_block",
-        "vfs_paths", "image_block", "alignment_context",
+        "vfs_files_block", "available_tools_block", "image_block", "alignment_context",
     ],
     template="""\
 LANGUAGE INSTRUCTIONS: {{language_prompt}}
@@ -95,8 +128,13 @@ Module description: {{module_description}}
 === SOURCE DETAIL (background for writing — do not paste verbatim) ===
 {{detail_block}}
 
-=== VFS FILES AVAILABLE FOR EXERCISES ===
-{{vfs_paths}}
+=== VFS FILES AVAILABLE FOR EXERCISES (path + full content) ===
+Every fact, number, or label in the expected outcome MUST be directly computable
+from the file content shown below — do not invent values.
+{{vfs_files_block}}
+
+=== AVAILABLE TOOLS (ONLY reference these in exercises — invent no others) ===
+{{available_tools_block}}
 
 {{image_block}}=== ALIGNMENT TABLE (avoid repeating these exercise types) ===
 {{alignment_context}}
@@ -163,7 +201,7 @@ Rewrite the full module addressing the critique. Keep the six-section structure.
 
 RERANK_SYSTEM = Prompt(
     name="materials_rerank_system",
-    version="1",
+    version="2",
     template="""\
 You are a curriculum resource selector.
 Given a module concept and a list of candidate resources (with summaries),
@@ -195,7 +233,7 @@ Return the URLs of resources that genuinely teach this concept.\
 
 VFS_SYSTEM = Prompt(
     name="materials_vfs_system",
-    version="1",
+    version="2",
     template="""\
 You are generating realistic fake data files for an AI learning playground.
 The files will be used by learners in a specific module exercise — generate files
@@ -205,8 +243,37 @@ Rules:
   - Use the exact file paths described in the exercise context (or invent plausible ones
     under /data/<module_id>/ if not specified).
   - Content must be realistic but entirely fictional.
-  - Format: CSV, plain text, or simple JSON strings as appropriate to the domain.
-  - Generate 2–4 files — focused and relevant, not a generic dump.\
+  - Format: CSV, plain text, or simple JSON as appropriate to the domain.
+  - Generate ONLY files that are explicitly referenced in an exercise step. Do not
+    generate additional "bonus" files that no exercise step uses — unused files waste
+    space and confuse learners.
+  - Use a single consistent fictional company name and a stable set of employee
+    personas across all files in the same module. Do not change names mid-module.
+
+CRITICAL — do NOT pre-embed the exercise answer in the data:
+  - The data files are RAW INPUT. The learner and the LLM derive insights from them.
+  - Never add a field, annotation, or section that directly states the expected
+    exercise conclusion. Examples of what to AVOID:
+      × A JSON field called "self_attention_impact" that explains what the AI would find
+      × A field called "hallucinated_elements" that labels which parts are fabricated
+      × A field called "memory_prompt_example" that writes the follow-up prompt for the learner
+      × A file that is the complete worked answer to the Try It Yourself task
+  - The learner must do the reasoning; the data must not do it for them.
+
+CRITICAL — do NOT pre-solve the exercise task in the data structure:
+  - If the exercise asks the learner to categorize or organize data, do NOT include a
+    "category" or "type" field that already categorizes it.
+  - If the exercise asks the learner to identify differences between two documents,
+    do NOT include a diff or summary field.
+  - If the exercise asks the learner to calculate a value, include only the raw inputs
+    (e.g. entitled days, taken days) — not the computed result.
+
+CRITICAL — expected outcomes must match the data:
+  - Every number, label, or result stated in the module's "Expected outcome" section
+    must be directly computable from the file content you generate.
+  - If the exercise says "balance = 20 − 5 + 2 = 17 days", generate a file where
+    entitled=20, taken=5, carryForward=2. Never leave a mismatch between data and
+    expected outcome.\
 """,
 )
 

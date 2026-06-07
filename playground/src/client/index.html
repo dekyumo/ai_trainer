@@ -373,6 +373,24 @@
     <div class="divider"></div>
 
     <div class="sidebar-section">
+      <div class="sidebar-label">Temperature</div>
+      <div style="display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <input
+            type="range"
+            id="temp-slider"
+            min="0" max="2" step="0.1" value="1"
+            style="flex:1;accent-color:var(--accent);cursor:pointer;"
+          />
+          <span id="temp-value" style="font-size:0.75rem;font-family:var(--mono);color:var(--text);min-width:2.4em;text-align:right;">1.0</span>
+        </div>
+        <div style="font-size:0.68rem;color:var(--text-dim);">0 = precise &nbsp;·&nbsp; 1 = balanced &nbsp;·&nbsp; 2 = creative</div>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <div class="sidebar-section">
       <div class="sidebar-label">Memory</div>
       <div id="memory-list" class="memory-list"></div>
     </div>
@@ -435,6 +453,13 @@ let streaming = false;
 let apiKey = "";
 let editingAgentId = null;      // null = new agent, string = editing existing
 const sessionIds = {};          // agentId → sessionId (UUID), reset on switch
+
+// ── Temperature slider ────────────────────────────────────────────────────
+const tempSlider = document.getElementById("temp-slider");
+const tempValueEl = document.getElementById("temp-value");
+tempSlider.addEventListener("input", () => {
+  tempValueEl.textContent = parseFloat(tempSlider.value).toFixed(1);
+});
 
 // ── localStorage helpers ──────────────────────────────────────────────────
 const STORAGE_KEY = "playground_custom_agents";
@@ -606,6 +631,7 @@ async function sendMessage() {
         agent_id: activeAgentId,
         message: text,
         session_id: sessionIds[activeAgentId],
+        temperature: parseFloat(tempSlider.value),
       }),
     });
 

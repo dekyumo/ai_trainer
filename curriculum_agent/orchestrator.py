@@ -659,7 +659,12 @@ def _handle_slash(raw: str) -> str | None:
         print(f"\n{summary}\n")
         return f"[WORKSPACE STATUS — loaded into context]\n{summary}"
     if cmd == "/full_run":
-        return _SKILL_FULL_RUN
+        prompt = _SKILL_FULL_RUN
+        _, _, rest = raw.partition(' ')
+        rest = rest.strip()
+        if rest:
+            prompt = prompt + "\nAdditional user instructions: " + rest
+        return prompt
     print(f"Unknown command '{cmd}'. Type /help.")
     return None
 
@@ -684,7 +689,11 @@ async def _agent_loop(history: list, log_prefix: str) -> None:
         history.append(response)
 
         has_tools = bool(response.tool_calls)
-        content = (response.content or "").strip()
+
+        result = response.content or ""
+        if isinstance(result, list):
+            result = result[0]["text"]
+        content = str(result).strip()
 
         if not has_tools:
             if content:
@@ -755,6 +764,10 @@ async def _run(profile: LearnerProfile, out_dir_base: Path) -> None:
         log_prefix=f"{make_log_prefix(0)}-orchestrator",
     )
     history.append(greeting)
+    result = greeting.content or ""
+    if isinstance(result, list):
+        result = result[0]["text"]
+    content = str(result).strip()
     print(f"\n{greeting.content}\n")
     print("Type /help for commands. Ctrl+C to exit.\n")
 

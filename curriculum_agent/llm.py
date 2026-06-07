@@ -53,8 +53,9 @@ def make_log_prefix(user_input_number: int) -> str:
 # Internal helpers
 # ---------------------------------------------------------------------------
 
-def _model_name() -> str:
-    return os.environ.get("GEMINI_MODEL", _DEFAULT_MODEL)
+def _model_name(cheaper_model: bool = False) -> str:
+    model_name_key = "GEMINI_MODEL_LITER" if cheaper_model else "GEMINI_MODEL"
+    return os.environ.get(model_name_key, _DEFAULT_MODEL)
 
 
 def _api_key() -> str:
@@ -64,9 +65,9 @@ def _api_key() -> str:
     return key
 
 
-def _make_llm(temperature: float, max_tokens: int) -> ChatGoogleGenerativeAI:
+def _make_llm(temperature: float, max_tokens: int, cheaper_model: bool = False) -> ChatGoogleGenerativeAI:
     return ChatGoogleGenerativeAI(
-        model=_model_name(),
+        model=_model_name(cheaper_model),
         google_api_key=_api_key(),
         temperature=temperature,
         max_output_tokens=max_tokens,
@@ -160,14 +161,14 @@ def _label(schema: Any, tools: Any, image_bytes: Any) -> str:
 @overload
 async def chat(messages: list[dict[str, str]], *, schema: Type[T], tools: list | None = ...,
     image_bytes: bytes | None = ..., mime_type: str = ..., temperature: float = ...,
-    max_tokens: int = ..., log_prefix: str = ...) -> T: ...
+    max_tokens: int = ..., log_prefix: str = ..., cheaper_model: bool = ...) -> T: ...
 
 @overload
 async def chat(
     messages: list[dict[str, str]], *, schema: None = None, tools: list | None = ...,
     image_bytes: bytes | None = ..., mime_type: str = ...,
     temperature: float = ..., max_tokens: int = ...,
-    log_prefix: str = ...) -> str: ...
+    log_prefix: str = ..., cheaper_model: bool = ...) -> str: ...
 
 
 async def chat(
@@ -180,6 +181,7 @@ async def chat(
     temperature: float = 0.3,
     max_tokens: int = 4096,
     log_prefix: str = "",
+    cheaper_model: bool = False,
 ) -> str | T:
     """
     Call the LLM.
@@ -202,7 +204,7 @@ async def chat(
     call_number = _llm_call_counter
 
     label = _label(schema, tools, image_bytes)
-    llm = _make_llm(temperature, max_tokens)
+    llm = _make_llm(temperature, max_tokens, cheaper_model)
 
     if tools:
         llm = llm.bind_tools(tools)
@@ -219,7 +221,10 @@ async def chat(
         return result  # type: ignore[return-value]
 
     result = await llm.ainvoke(lc_messages)
-    response = str(result.content)
+    result = result.content
+    if isinstance(result, list):
+        result = result[0]["text"]
+    response = str(result)
     _log(messages, response, label, log_prefix, call_number)
     return response
 

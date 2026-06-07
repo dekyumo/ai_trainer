@@ -84,9 +84,7 @@ def _fetch_candidates(
     """
     seen: set[str] = set()
     text_res, image_res = [], []
-    # Strip bilingual suffix for cleaner embedding match
-    clean_name = concept_name.split("(")[0].strip()
-    for _, r in store.search(clean_name, top_k=12):
+    for _, r in store.search(concept_name, top_k=12):
         if r.url in seen:
             continue
         seen.add(r.url)
@@ -188,6 +186,19 @@ async def _generate_module_vfs(
 # Module writer
 # ---------------------------------------------------------------------------
 
+def _fmt_available_tools(domain_agents: list) -> str:
+    """Format domain agents as a concise tool reference for the module writer."""
+    if not domain_agents:
+        return "(none — exercises must rely solely on the LLM reading VFS files)"
+    lines = []
+    for agent in domain_agents:
+        param_str = ", ".join(
+            f"{p.name}: {p.description}" for p in agent.params
+        ) if agent.params else "no parameters"
+        lines.append(f"  - {agent.id}: {agent.description} (params: {param_str})")
+    return "\n".join(lines)
+
+
 async def _write_module(
     profile: LearnerProfile,
     module: Module,
@@ -216,8 +227,17 @@ async def _write_module(
     ]
     detail_block = "\n\n".join(detail_parts) if detail_parts else "(none)"
 
-    # VFS paths for the guided exercise
-    vfs_paths = "\n".join(f"  {f.path}" for f in vfs_files) or "  (no VFS files)"
+    # VFS files with full content — writer needs actual data to produce consistent expected outcomes
+    if vfs_files:
+        vfs_files_block = "\n\n".join(
+            f"  {f.path}\n  ```\n{f.content}\n  ```"
+            for f in vfs_files
+        )
+    else:
+        vfs_files_block = "  (no VFS files)"
+
+    # Available domain tools — constrains which agents the module may reference
+    available_tools_block = _fmt_available_tools(profile.domain_agents)
 
     # Images
     raw_image_lines = "\n".join(
@@ -246,14 +266,15 @@ async def _write_module(
                     concept_block=_fmt_concept(concept),
                     sources_block=sources_block,
                     detail_block=detail_block,
-                    vfs_paths=vfs_paths,
+                    vfs_files_block=vfs_files_block,
+                    available_tools_block=available_tools_block,
                     image_block=image_block,
                     alignment_context=alignment_context,
                 ),
             },
         ],
         temperature=0.4,
-        max_tokens=12000,
+        max_tokens=20000,
         log_prefix=log_prefix,
     )
 

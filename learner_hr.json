@@ -6,7 +6,7 @@
   "language_prompt": "Write all content in Japanese, her native language. Retain English technical terms in their original form, immediately followed by a Japanese gloss in parentheses. Avoid overly formal academic register.",
   "background": "HR manager with 8 years experience at a multinational corporation, no technical background",
   "domain": "human resources, talent management, employment law, corporate training",
-  "course_topic": "AI for professional use (tokens, prompts, transformers, context engineering, tool use, RAG, chunking, context window, CoT, meta prompting, hallucinations, temperature, long running agents, agent memory, plan-implement-verify, etc...)",
+  "course_topic": "AI for professional use (tokens, prompts, transformers, context engineering, tool use, RAG, embeddings and chunking, context window, CoT, meta prompting, hallucinations, temperature, long running agents, agent memory, plan-implement-verify, etc...)",
   "vfs_domain_assets": ["employee_profiles", "job_descriptions", "performance_reviews"],
   "domain_agents": [
     {

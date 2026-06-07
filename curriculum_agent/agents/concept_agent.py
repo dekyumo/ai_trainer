@@ -43,7 +43,7 @@ async def run_concept_agent(
         messages,
         schema=ConceptListResponse,
         temperature=0.2,
-        max_tokens=6000,
+        max_tokens=20000,
         log_prefix=_prefix,
     )
 

@@ -19,7 +19,13 @@ import { join, dirname } from "path";
 import { fileURLToPath } from "url";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
-const MEMORY_FILE = join(__dirname, "../../memory.json");
+
+// Cloud Functions filesystem is read-only except /tmp; detect via FUNCTION_NAME
+// (set by Firebase Functions v1) or K_SERVICE (Cloud Run / Functions v2).
+const IS_CLOUD = !!(process.env.FUNCTION_NAME || process.env.K_SERVICE);
+const MEMORY_FILE = IS_CLOUD
+  ? "/tmp/memory.json"
+  : join(__dirname, "../../memory.json");
 
 // ---------------------------------------------------------------------------
 // Persistence
@@ -40,7 +46,11 @@ function loadMemory(): Map<string, string> {
 export function saveMemory(store: Map<string, string>): void {
   const obj: Record<string, string> = {};
   store.forEach((v, k) => { obj[k] = v; });
-  writeFileSync(MEMORY_FILE, JSON.stringify(obj, null, 2), "utf-8");
+  try {
+    writeFileSync(MEMORY_FILE, JSON.stringify(obj, null, 2), "utf-8");
+  } catch {
+    // Silently skip — read-only filesystem (unexpected environment)
+  }
 }
 
 export const memoryStore = loadMemory();

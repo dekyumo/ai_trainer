@@ -20,7 +20,7 @@ from chromadb.utils.embedding_functions import SentenceTransformerEmbeddingFunct
 from curriculum_agent.models import RetrievedResource
 
 _DB_PATH = Path(__file__).parent / ".resource_db"
-_EMBED_MODEL = "all-MiniLM-L6-v2"
+_EMBED_MODEL = "paraphrase-multilingual-MiniLM-L12-v2"
 
 
 def _slugify(s: str) -> str:
