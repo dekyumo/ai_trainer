@@ -69,11 +69,18 @@ const systemAgentDefs = new Map<string, DomainAgentDef>([
 
 const SESSION_TTL_MS = 30 * 60 * 1000; // 30 minutes
 
+const ALLOWED_MODELS = new Set([
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-flash",
+  "gemini-2.5-pro",
+]);
+
 interface Session {
   agent: Agent;
   agentId: string;
   lastUsed: number;
   temperature: number;
+  model: string;
 }
 
 const sessions = new Map<string, Session>();
@@ -136,9 +143,11 @@ app.post("/api/chat", async (c) => {
     message: string;
     session_id?: string;
     temperature?: number;
+    model?: string;
   }>();
 
   const { agent_id, message, session_id, temperature = 1.0 } = body;
+  const model = body.model && ALLOWED_MODELS.has(body.model) ? body.model : MODEL_ID;
 
   const apiKey = c.req.header("x-api-key") || FALLBACK_API_KEY;
   if (!apiKey) {
@@ -150,28 +159,28 @@ app.post("/api/chat", async (c) => {
   let agent: Agent;
   const existing = session_id ? sessions.get(session_id) : null;
 
-  if (existing && existing.agentId === agent_id && existing.temperature === temperature) {
+  if (existing && existing.agentId === agent_id && existing.temperature === temperature && existing.model === model) {
     agent = existing.agent;
     existing.lastUsed = Date.now();
   } else {
     const runDomainAgent = makeRunDomainAgent(apiKey);
 
     if (customAgents.has(agent_id)) {
-      agent = createDomainAgent(customAgents.get(agent_id)!, {}, apiKey, MODEL_ID, temperature);
+      agent = createDomainAgent(customAgents.get(agent_id)!, {}, apiKey, model, temperature);
     } else if (agent_id === "overlord") {
-      agent = createOverlordAgent(Array.from(agentRegistry.values()), runDomainAgent, apiKey, MODEL_ID, temperature);
+      agent = createOverlordAgent(Array.from(agentRegistry.values()), runDomainAgent, apiKey, model, temperature);
     } else if (agent_id === "review") {
-      agent = createReviewAgent(apiKey, MODEL_ID, temperature);
+      agent = createReviewAgent(apiKey, model, temperature);
     } else if (agent_id === "just_chat") {
-      agent = createJustChatAgent(apiKey, MODEL_ID, temperature);
+      agent = createJustChatAgent(apiKey, model, temperature);
     } else {
       const def = agentRegistry.get(agent_id);
       if (!def) return c.json({ error: `Unknown agent: ${agent_id}` }, 404);
-      agent = createDomainAgent(def, {}, apiKey, MODEL_ID, temperature);
+      agent = createDomainAgent(def, {}, apiKey, model, temperature);
     }
 
     if (session_id) {
-      sessions.set(session_id, { agent, agentId: agent_id, lastUsed: Date.now(), temperature });
+      sessions.set(session_id, { agent, agentId: agent_id, lastUsed: Date.now(), temperature, model });
     }
   }
 
